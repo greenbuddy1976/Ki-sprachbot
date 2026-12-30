@@ -8,17 +8,23 @@ data class ModelFile(
     val sha256: String
 )
 
-/** A female German Piper voice, shipped by sherpa-onnx as one .tar.bz2 incl. espeak-ng-data. */
+/** A German voice in the Piper format: part of the app, or shipped by sherpa-onnx as one .tar.bz2. */
 data class PiperVoice(
     val id: String,
     val displayName: String,
     val description: String,
     val downloadBytes: Long,
-    val installedBytes: Long
+    val installedBytes: Long,
+    /** Folder below assets/voices when the voice is part of the app. */
+    val assetFolder: String? = null,
+    /** Voices that share one model differ in this number. */
+    val speakerId: Int = 0
 ) {
+    val isBuiltIn: Boolean get() = assetFolder != null
+
     /** Name of the archive and of the only top-level folder inside it. */
-    val folderName: String get() = "vits-piper-de_DE-$id"
-    val onnxFileName: String get() = "de_DE-$id.onnx"
+    val folderName: String get() = assetFolder ?: "vits-piper-de_DE-$id"
+    val onnxFileName: String get() = if (isBuiltIn) "model.onnx" else "de_DE-$id.onnx"
     val url: String get() = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$folderName.tar.bz2"
 }
 
@@ -38,13 +44,26 @@ data class WhisperModel(
 }
 
 object OfflineSpeechCatalog {
-    const val DEFAULT_VOICE_ID = "kerstin-low"
+    const val DEFAULT_VOICE_ID = "klara"
+
+    // tiny-voca-de 0.2.0: designed voices that belong to no real person. A new version needs a new
+    // folder name, because the files are copied out of the app only once.
+    private const val BUILT_IN_FOLDER = "klara-jonas-1"
+
+    val builtInVoices: List<PiperVoice> = listOf(
+        PiperVoice(DEFAULT_VOICE_ID, "Klara", "Weiblich · Natürlich und schnell", 0, 21_000_000L, BUILT_IN_FOLDER, 0),
+        PiperVoice("jonas", "Jonas", "Männlich · Natürlich und schnell", 0, 21_000_000L, BUILT_IN_FOLDER, 1)
+    )
+
+    /** The files of a built-in voice, relative to its folder. */
+    val builtInFiles: List<String> = listOf("model.onnx", "tokens.txt") +
+        listOf("phondata", "phonindex", "phontab", "intonations", "de_dict", "lang/gmw/de").map { "espeak-ng-data/$it" }
 
     val piperVoices: List<PiperVoice> = listOf(
         PiperVoice(
-            id = DEFAULT_VOICE_ID,
+            id = "kerstin-low",
             displayName = "Kerstin",
-            description = "Weiblich · Empfohlen",
+            description = "Weiblich · Einfache Qualität",
             downloadBytes = 67_107_768L,
             installedBytes = 83_000_000L
         ),
@@ -133,7 +152,10 @@ object OfflineSpeechCatalog {
         )
     )
 
-    fun voice(id: String?): PiperVoice? = piperVoices.firstOrNull { it.id == id }
+    /** Offered when the recognizer of the phone does not work. */
+    val fallbackWhisper: WhisperModel get() = whisperModels.first { it.id == "small" }
+
+    fun voice(id: String?): PiperVoice? = (builtInVoices + piperVoices).firstOrNull { it.id == id }
 
     fun whisper(id: String?): WhisperModel? = whisperModels.firstOrNull { it.id == id }
 }

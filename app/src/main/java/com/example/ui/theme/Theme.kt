@@ -4,24 +4,26 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 private val DarkColorScheme = darkColorScheme(
-    primary = TealPrimaryDark,
-    onPrimary = TealOnPrimaryDark,
-    primaryContainer = TealContainerDark,
-    onPrimaryContainer = TealOnContainerDark,
-    secondary = AmberSecondaryDark,
-    onSecondary = AmberOnSecondaryDark,
-    secondaryContainer = AmberContainerDark,
-    onSecondaryContainer = AmberOnContainerDark,
-    tertiary = SkyTertiaryDark,
-    onTertiary = SkyOnTertiaryDark,
-    tertiaryContainer = SkyContainerDark,
-    onTertiaryContainer = SkyOnContainerDark,
+    primary = NeonPrimaryDark,
+    onPrimary = NeonOnPrimaryDark,
+    primaryContainer = NeonContainerDark,
+    onPrimaryContainer = NeonOnContainerDark,
+    secondary = NeonSecondaryDark,
+    onSecondary = NeonOnSecondaryDark,
+    secondaryContainer = NeonSecondaryContainerDark,
+    onSecondaryContainer = NeonOnSecondaryContainerDark,
+    tertiary = NeonTertiaryDark,
+    onTertiary = NeonOnTertiaryDark,
+    tertiaryContainer = NeonTertiaryContainerDark,
+    onTertiaryContainer = NeonOnTertiaryContainerDark,
     background = BackgroundDark,
     onBackground = OnSurfaceDark,
     surface = SurfaceDark,
@@ -81,6 +83,12 @@ val StimmKiShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp),
 )
 
+private fun Typography.withHeadingColor(color: Color) = copy(
+    headlineMedium = headlineMedium.copy(color = color),
+    titleLarge = titleLarge.copy(color = color),
+    titleMedium = titleMedium.copy(color = color),
+)
+
 @Composable
 fun StimmKiTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -90,7 +98,7 @@ fun StimmKiTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = StimmKiTypography,
+        typography = StimmKiTypography.withHeadingColor(colorScheme.primary),
         shapes = StimmKiShapes,
         content = content,
     )

@@ -12,6 +12,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -60,11 +62,14 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.CallPhase
 import com.example.ui.CallUiState
+import com.example.ui.components.ResearchQuestionCard
 import java.util.Locale
 
 @Composable
 fun CallOverlay(
     callState: CallUiState,
+    researchQuestion: String?,
+    onAnswerResearch: (Boolean) -> Unit,
     voiceLabel: String,
     personaLabel: String,
     canUseLiveMode: Boolean,
@@ -72,6 +77,7 @@ fun CallOverlay(
     onToggleMute: () -> Unit,
     onToggleSubtitles: () -> Unit,
     onSwitchMode: (useLive: Boolean) -> Unit,
+    isModelLoading: Boolean,
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onHangUp)
@@ -83,7 +89,9 @@ fun CallOverlay(
         } else {
             stringResource(R.string.call_status_listening)
         }
-        CallPhase.THINKING -> stringResource(R.string.call_status_thinking)
+        CallPhase.THINKING -> stringResource(
+            if (isModelLoading) R.string.status_loading_model else R.string.call_status_thinking
+        )
         CallPhase.SPEAKING -> stringResource(R.string.call_status_speaking)
         CallPhase.ERROR -> callState.errorMessage ?: "Verbindungsfehler"
         CallPhase.IDLE -> ""
@@ -184,7 +192,18 @@ fun CallOverlay(
             }
 
             // Center Glowing Voice Orb
-            Column(
+            // The question takes the place of the orb, so that both buttons always fit on the screen.
+            if (researchQuestion != null) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .padding(vertical = 12.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    ResearchQuestionCard(query = researchQuestion, onAnswer = onAnswerResearch)
+                }
+            } else Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.padding(vertical = 12.dp)
             ) {

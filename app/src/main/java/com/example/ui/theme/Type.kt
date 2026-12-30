@@ -1,30 +1,40 @@
 package com.example.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
 
+// Without the variation setting every weight of these variable fonts is drawn hairline thin.
+@OptIn(ExperimentalTextApi::class)
+private fun variableFont(resId: Int, weight: FontWeight) = Font(
+    resId = resId,
+    weight = weight,
+    variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight))
+)
+
 val OutfitFontFamily = FontFamily(
-    Font(R.font.outfit, FontWeight.Normal),
-    Font(R.font.outfit, FontWeight.Medium),
-    Font(R.font.outfit, FontWeight.SemiBold),
-    Font(R.font.outfit, FontWeight.Bold)
+    variableFont(R.font.outfit, FontWeight.Normal),
+    variableFont(R.font.outfit, FontWeight.Medium),
+    variableFont(R.font.outfit, FontWeight.SemiBold),
+    variableFont(R.font.outfit, FontWeight.Bold)
 )
 
 val PlusJakartaSansFontFamily = FontFamily(
-    Font(R.font.plus_jakarta_sans, FontWeight.Normal),
-    Font(R.font.plus_jakarta_sans, FontWeight.Medium),
-    Font(R.font.plus_jakarta_sans, FontWeight.SemiBold),
-    Font(R.font.plus_jakarta_sans, FontWeight.Bold)
+    variableFont(R.font.plus_jakarta_sans, FontWeight.Normal),
+    variableFont(R.font.plus_jakarta_sans, FontWeight.Medium),
+    variableFont(R.font.plus_jakarta_sans, FontWeight.SemiBold),
+    variableFont(R.font.plus_jakarta_sans, FontWeight.Bold)
 )
 
 val JetBrainsMonoFontFamily = FontFamily(
-    Font(R.font.jetbrains_mono, FontWeight.Normal),
-    Font(R.font.jetbrains_mono, FontWeight.Medium)
+    variableFont(R.font.jetbrains_mono, FontWeight.Normal),
+    variableFont(R.font.jetbrains_mono, FontWeight.Medium)
 )
 
 val StimmKiTypography = Typography(

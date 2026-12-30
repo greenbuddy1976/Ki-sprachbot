@@ -11,6 +11,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,7 +28,6 @@ class SpeechOutputManager(
 ) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val geminiPlayer = GeminiTtsPlayer(appContext)
     private val piperPlayer = PiperTtsPlayer()
 
     private var tts: TextToSpeech? = null
@@ -129,11 +130,8 @@ class SpeechOutputManager(
         rate: Float = 1.0f,
         pitch: Float = 1.0f,
         messageId: Long? = null,
-        useGeminiVoice: Boolean = false,
-        geminiVoiceName: String = "Aoede",
         systemVoiceName: String? = null,
         piperVoiceId: String? = null,
-        isOnline: Boolean = false,
         onFinished: (() -> Unit)? = null
     ) {
         stop()
@@ -144,6 +142,7 @@ class SpeechOutputManager(
         if (piperVoice != null) {
             speakWithPiper(
                 voice = piperVoice,
+                sentences = Channel<String>(1).apply { trySend(SpeechText.clean(text)); close() },
                 text = text,
                 rate = rate,
                 pitch = pitch,
@@ -151,42 +150,6 @@ class SpeechOutputManager(
                 previewKey = null,
                 loadingKey = "msg_${messageId ?: -1}"
             )
-        } else if (useGeminiVoice && isOnline) {
-            activeSpeechJob = scope.launch {
-                _isSpeaking.value = true
-                _speakingMessageId.value = messageId
-                _loadingVoiceKey.value = "msg_${messageId ?: -1}"
-                try {
-                    val result = geminiPlayer.synthesize(text = text, voiceName = geminiVoiceName)
-                    _loadingVoiceKey.value = null
-                    result.fold(
-                        onSuccess = { audio ->
-                            geminiPlayer.play(audio) {
-                                _isSpeaking.value = false
-                                _speakingMessageId.value = null
-                                val cb = pendingOnComplete
-                                pendingOnComplete = null
-                                cb?.let { scope.launch { it() } }
-                            }
-                        },
-                        onFailure = {
-                            // Graceful fallback to offline system voice so replies stay audible.
-                            _loadingVoiceKey.value = null
-                            speakWithSystemTts(
-                                text = text,
-                                rate = rate,
-                                pitch = pitch,
-                                messageId = messageId,
-                                voiceName = systemVoiceName,
-                                previewKey = null
-                            )
-                        }
-                    )
-                } catch (e: CancellationException) {
-                    _loadingVoiceKey.value = null
-                    throw e
-                }
-            }
         } else {
             speakWithSystemTts(
                 text = text,
@@ -196,58 +159,6 @@ class SpeechOutputManager(
                 voiceName = systemVoiceName,
                 previewKey = null
             )
-        }
-    }
-
-    fun previewGeminiVoice(
-        preset: GeminiVoicePreset,
-        isOnline: Boolean
-    ) {
-        val key = "gemini:${preset.voiceName}"
-        if (_previewingVoiceKey.value == key || _loadingVoiceKey.value == key) {
-            stop()
-            return
-        }
-        stop()
-        _voiceError.value = null
-
-        if (!isOnline) {
-            _voiceError.value = "Für die Vorschau einer Gemini-KI-Stimme brauchst du kurz Internet. Offline kannst du direkt alle Stimmen auf deinem Gerät probehören."
-            return
-        }
-
-        activeSpeechJob = scope.launch {
-            _loadingVoiceKey.value = key
-            try {
-                val result = geminiPlayer.synthesize(
-                    text = preset.sampleText,
-                    voiceName = preset.voiceName,
-                    cachePreviewKey = "preview_de_${preset.voiceName.lowercase(Locale.ROOT)}"
-                )
-                _loadingVoiceKey.value = null
-                result.fold(
-                    onSuccess = { audio ->
-                        _previewingVoiceKey.value = key
-                        _isSpeaking.value = true
-                        geminiPlayer.play(audio) {
-                            _isSpeaking.value = false
-                            if (_previewingVoiceKey.value == key) {
-                                _previewingVoiceKey.value = null
-                            }
-                        }
-                    },
-                    onFailure = { error ->
-                        _previewingVoiceKey.value = null
-                        _isSpeaking.value = false
-                        _voiceError.value = error.localizedMessage
-                            ?: "Vorschau für „${preset.displayName}“ konnte nicht geladen werden."
-                    }
-                )
-            } catch (e: CancellationException) {
-                _loadingVoiceKey.value = null
-                _previewingVoiceKey.value = null
-                throw e
-            }
         }
     }
 
@@ -285,6 +196,7 @@ class SpeechOutputManager(
         if (!modelStore.isInstalled(voice)) return
         speakWithPiper(
             voice = voice,
+            sentences = Channel<String>(1).apply { trySend(SpeechText.clean(sampleText)); close() },
             text = sampleText,
             rate = rate,
             pitch = pitch,
@@ -292,6 +204,100 @@ class SpeechOutputManager(
             previewKey = key,
             loadingKey = key
         )
+    }
+
+    /** Loads the chosen voice early. */
+    fun preload(piperVoiceId: String?) {
+        val voice = OfflineSpeechCatalog.voice(piperVoiceId)?.takeIf(modelStore::isInstalled) ?: return
+        piperPlayer.preload(voice) { modelStore.prepare(voice) }
+    }
+
+    /**
+     * Reads an answer aloud while the model is still writing it. Only the app's own voices can do
+     * that; a voice of the phone speaks when the answer is complete.
+     */
+    inner class AnswerSpeech(
+        private val rate: Float,
+        private val pitch: Float,
+        private val piperVoiceId: String?,
+        private val systemVoiceName: String?
+    ) {
+        private val sentences = Channel<String>(Channel.UNLIMITED)
+        private var spokenUpTo = 0
+        private var job: Job? = null
+        private var isFinished = false
+        private var hasFailed = false
+
+        /** [text] is the whole answer so far. May be called from any thread. */
+        fun onText(text: String) {
+            scope.launch { if (!isFinished) queue(text) }
+        }
+
+        private fun queue(text: String) {
+            if (text.length < spokenUpTo) return
+            val (finished, length) = SpeechText.finishedSentences(text.substring(spokenUpTo))
+            spokenUpTo += length
+            finished.map(SpeechText::clean).filter { it.isNotBlank() }.forEach {
+                if (job == null) start()
+                sentences.trySend(it)
+            }
+        }
+
+        private fun start() {
+            val voice = OfflineSpeechCatalog.voice(piperVoiceId)?.takeIf(modelStore::isInstalled) ?: run {
+                hasFailed = true
+                job = Job().apply { complete() }
+                return
+            }
+            stop()
+            _voiceError.value = null
+            job = scope.launch {
+                try {
+                    piperPlayer.speak(
+                        voice = voice,
+                        prepareVoice = { modelStore.prepare(voice) },
+                        sentences = sentences,
+                        rate = rate.coerceIn(0.7f, 1.5f),
+                        pitch = pitch.coerceIn(0.8f, 1.3f),
+                        onPlaybackStart = { launch { _isSpeaking.value = true } }
+                    )
+                    _isSpeaking.value = false
+                    _speakingMessageId.value = null
+                    finishWithoutSpeech()
+                } catch (e: CancellationException) {
+                    throw e // stop() has already reset the state.
+                } catch (e: Exception) {
+                    Log.e(TAG, "Piper voice ${voice.id} failed", e)
+                    hasFailed = true
+                    _isSpeaking.value = false
+                    // finish() was already called, so nobody else will read the answer aloud.
+                    if (isFinished) finalText?.let { speakWithSystemTts(it, rate, pitch, null, null, null) }
+                }
+            }
+            activeSpeechJob = job
+        }
+
+        private var finalText: String? = null
+
+        /** The answer is complete. If the user stopped the voice meanwhile, it stays silent. */
+        fun finish(text: String, messageId: Long?, onFinished: (() -> Unit)? = null) {
+            if (isFinished) return
+            finalText = text
+            if (!hasFailed && job != null) {
+                if (job?.isCancelled == true) {
+                    isFinished = true
+                    return
+                }
+                pendingOnComplete = onFinished
+                _speakingMessageId.value = messageId
+                queue("$text\n")
+                isFinished = true
+                sentences.close()
+            } else {
+                isFinished = true
+                speak(text, rate, pitch, messageId, systemVoiceName, piperVoiceId, onFinished)
+            }
+        }
     }
 
     /** Stops playback and frees the Piper model, e.g. before a voice is deleted. */
@@ -302,6 +308,7 @@ class SpeechOutputManager(
 
     private fun speakWithPiper(
         voice: PiperVoice,
+        sentences: ReceiveChannel<String>,
         text: String,
         rate: Float,
         pitch: Float,
@@ -309,8 +316,8 @@ class SpeechOutputManager(
         previewKey: String?,
         loadingKey: String
     ) {
-        val cleanText = cleanForSpeech(text)
-        if (cleanText.isBlank()) return
+        val cleanText = SpeechText.clean(text)
+        if (cleanText.isBlank()) return finishWithoutSpeech()
         activeSpeechJob = scope.launch {
             _isSpeaking.value = true
             _speakingMessageId.value = messageId
@@ -318,8 +325,8 @@ class SpeechOutputManager(
             try {
                 piperPlayer.speak(
                     voice = voice,
-                    voiceDir = modelStore.voiceDir(voice),
-                    text = cleanText,
+                    prepareVoice = { modelStore.prepare(voice) },
+                    sentences = sentences,
                     rate = rate.coerceIn(0.7f, 1.5f),
                     pitch = pitch.coerceIn(0.8f, 1.3f),
                     onPlaybackStart = {
@@ -345,7 +352,8 @@ class SpeechOutputManager(
                     _isSpeaking.value = false
                     _previewingVoiceKey.value = null
                     _voiceError.value = "Die Stimme „${voice.displayName}“ konnte nicht abgespielt werden. " +
-                        "Lösche sie und lade sie noch einmal herunter."
+                        if (voice.isBuiltIn) "Bitte prüfe, ob dein Handy noch freien Speicher hat."
+                        else "Lösche sie und lade sie noch einmal herunter."
                 } else {
                     // Keep replies audible with the voice of the device.
                     speakWithSystemTts(text, rate, pitch, messageId, voiceName = null, previewKey = null)
@@ -354,10 +362,12 @@ class SpeechOutputManager(
         }
     }
 
-    private fun cleanForSpeech(text: String): String = text
-        .replace(Regex("[*_#`]+"), "")
-        .replace(Regex("\\[([^]]+)]\\([^)]+\\)"), "$1")
-        .trim()
+    /** E.g. an answer that is only an emoji. A voice call waits for the end before it listens again. */
+    private fun finishWithoutSpeech() {
+        val cb = pendingOnComplete
+        pendingOnComplete = null
+        cb?.let { scope.launch { it() } }
+    }
 
     private fun speakWithSystemTts(
         text: String,
@@ -384,8 +394,8 @@ class SpeechOutputManager(
             engine.language = Locale.GERMAN
         }
 
-        val cleanText = cleanForSpeech(text)
-        if (cleanText.isBlank()) return
+        val cleanText = SpeechText.clean(text)
+        if (cleanText.isBlank()) return finishWithoutSpeech()
 
         engine.setSpeechRate(rate.coerceIn(0.7f, 1.5f))
         engine.setPitch(pitch.coerceIn(0.8f, 1.3f))
@@ -403,7 +413,6 @@ class SpeechOutputManager(
         pendingOnComplete = null
         activeSpeechJob?.cancel()
         activeSpeechJob = null
-        geminiPlayer.stop()
         piperPlayer.stop()
         runCatching { tts?.stop() }
         _isSpeaking.value = false

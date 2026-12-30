@@ -5,7 +5,7 @@
     <string name="nav_chat">Chat</string>
     <string name="nav_voices">Stimmen</string>
     <string name="nav_models">Modelle</string>
-    <string name="nav_settings">Einstellungen</string>
+    <string name="nav_settings">Optionen</string>
 
     <!-- Connection / Engine Status -->
     <string name="status_offline_ready">Offline bereit</string>
@@ -13,6 +13,10 @@
     <string name="status_researching">Recherchiert online…</string>
     <string name="status_online_gemini">Online · Gemini</string>
     <string name="status_local_model">Lokal · %1$s</string>
+    <string name="status_loading_model">Das Modell wird geladen. Das dauert nur nach dem Start so lange …</string>
+    <string name="status_mic_starting">Einen Moment, das Mikrofon startet …</string>
+    <string name="status_mic_working">Einen Moment, ich schreibe mit …</string>
+    <string name="own_recognition_hint">StimmKI kann selbst zuhören, ganz ohne Internet. Einmal herunterladen, am besten im WLAN. Danach das Mikrofon noch einmal antippen.</string>
     <string name="status_listening">Hört zu…</string>
     <string name="status_speaking">Spricht…</string>
     <string name="status_thinking">Denkt nach…</string>
@@ -20,11 +24,11 @@
 
     <!-- Network Modes -->
     <string name="mode_hybrid">Hybrid</string>
-    <string name="mode_hybrid_desc">Lokal zuerst – bei Unsicherheit oder aktuellen Fragen automatisch online recherchieren.</string>
+    <string name="mode_hybrid_desc">Dein Modell antwortet auf dem Gerät. Muss es etwas nachschauen, fragt es dich vorher.</string>
     <string name="mode_offline_only">Nur Offline</string>
     <string name="mode_offline_desc">Keine Anfragen ins Internet. Nutzt ausschließlich dein lokales On-Device-Modell.</string>
     <string name="mode_online">Online</string>
-    <string name="mode_online_desc">Nutzt direkt Gemini über Firebase AI Logic inkl. Wikipedia-Kontext für schnelle Antworten.</string>
+    <string name="mode_online_desc">Nutzt Gemini, wenn es eingerichtet ist. Sonst antwortet dein Modell auf dem Gerät.</string>
 
     <!-- Chat Screen -->
     <string name="chat_new">Neuer Chat</string>
@@ -43,7 +47,7 @@
     <string name="chat_welcome_title">Schön, dass du da bist.</string>
     <string name="chat_welcome_subtitle">Sprich oder schreib ganz entspannt über alles – Alltag, Technik, Gedanken oder ein lockeres Rollenspiel. Bei aktuellen Fragen recherchiert StimmKI auf Wunsch automatisch online und kehrt danach wieder in den Offline-Status zurück.</string>
     <string name="chat_empty_no_model_title">Lokal noch kein Modell aktiv</string>
-    <string name="chat_empty_no_model_body">Im Hybrid-Modus beantwortet StimmKI deine Fragen über Gemini (Firebase AI Logic) inkl. Recherche-Kontext. Für 100 % Offline-Antworten kannst du im Tab „Modelle“ jederzeit eine kompatible lokale .task- oder .bin-Modelldatei importieren.</string>
+    <string name="chat_empty_no_model_body">Lade im Tab „Modelle“ ein Modell herunter. Danach redest du ohne Anmeldung und ohne Internet mit StimmKI.</string>
     <string name="chat_go_to_models">Modelle verwalten</string>
     <string name="chat_source_local">Lokal auf dem Gerät</string>
     <string name="chat_source_online">Online recherchiert</string>
@@ -52,7 +56,7 @@
     <string name="chat_mic_permission_body">Für die Spracheingabe braucht StimmKI Zugriff auf das Mikrofon. Du kannst ansonsten auch einfach schreiben.</string>
     <string name="chat_mic_permission_action">Freigeben</string>
     <string name="chat_copied_toast">Antwort kopiert</string>
-    <string name="chat_error_offline_no_model">Du bist offline (oder im Modus „Nur Offline“), aber es ist noch kein lokales .task-/.bin-Modell importiert. Wechsle auf „Hybrid“ oder importiere im Tab „Modelle“ eine reguläre Modelldatei.</string>
+    <string name="chat_error_offline_no_model">Es ist noch kein Modell geladen. Lade im Tab „Modelle“ zuerst eines herunter.</string>
     <string name="chat_error_no_internet">Keine Internetverbindung verfügbar. Verbinde dich kurz für die Online-Recherche oder nutze ein lokales Modell.</string>
 
     <!-- Starter Prompts -->
@@ -74,26 +78,25 @@
 
     <!-- Models Screen -->
     <string name="models_title">Lokale Modelle</string>
-    <string name="models_subtitle">Offizielle, kompatible On-Device-Modelldateien (.task / .bin / .litertlm) direkt auf deinem Gerät verwalten und offline wechseln.</string>
+    <string name="models_subtitle">Modelle herunterladen oder als Datei importieren (.litertlm, .task, .bin) und offline benutzen.</string>
     <string name="models_import_button">Modelldatei importieren</string>
     <string name="models_importing">Modelldatei wird in den App-Speicher kopiert…</string>
     <string name="models_empty_title">Noch keine lokalen Dateien</string>
-    <string name="models_empty_body">Wähle über den Android-Dateimanager bis zu 3 reguläre MediaPipe/LiteRT-Modelldateien aus (z. B. offizielle Gemma-2B- oder 4B-Dateien im .task-Format). Die Dateien bleiben vollständig privat in deinem App-Speicher.</string>
+    <string name="models_empty_body">Lade oben ein Modell herunter oder importiere eine Datei, die schon auf deinem Gerät liegt. Alles bleibt privat in deinem App-Speicher.</string>
     <string name="models_active_badge">Aktiv</string>
     <string name="models_activate">Aktivieren</string>
     <string name="models_deactivate">Deaktivieren</string>
     <string name="models_delete_cd">Modell löschen</string>
-    <string name="models_slot_info">%1$d / 3 lokale Speicherplätze belegt</string>
+    <string name="models_slot_info">%1$d lokale Modelle gespeichert</string>
     <string name="models_device_hint_title">Empfehlung für deine Geräte</string>
-    <string name="models_device_hint_body">Galaxy Fold &amp; Galaxy Tab S8 Ultra 5G: Quantisierte 2B- bis 4B-Modelle (.task, INT4) laufen flüssig im RAM. Wähle nach Möglichkeit offizielle, sicherheitsgeprüfte Modelle von Google AI Edge oder Hugging Face LiteRT.</string>
-    <string name="models_policy_note">Aus Sicherheits- und Stabilitätsgründen unterstützt StimmKI reguläre Modelldateien als Daten (kein Nachladen ausführbaren Codes). Standardmäßig bleiben normale Sicherheitsrichtlinien aktiv.</string>
-    <string name="models_error_limit">Es sind bereits 3 lokale Modelle gespeichert. Lösche zuerst eines, um ein weiteres zu importieren.</string>
+    <string name="models_device_hint_body">Je größer das Modell, desto mehr Arbeitsspeicher braucht es und desto langsamer antwortet es. Fang mit dem kleinen Modell an.</string>
+    <string name="models_policy_note">StimmKI lädt Modelle nur als Daten und prüft jeden Download auf Vollständigkeit. Unzensierte Modelle antworten ungefiltert: Verlass dich bei Gesundheit, Medikamenten und Sicherheit nicht auf sie.</string>
     <string name="models_error_ext">Bitte wähle eine kompatible Modelldatei (.task, .bin oder .litertlm).</string>
     <string name="models_unload_engine">Arbeitsspeicher freigeben</string>
     <string name="models_engine_loaded">Engine im RAM geladen</string>
     <string name="models_engine_idle">Wird bei Bedarf geladen</string>
-    <string name="models_cloud_card_title">Cloud-Backup &amp; Online-Recherche</string>
-    <string name="models_cloud_card_body">Gemini (Firebase AI Logic) springt im Hybrid-Modus automatisch ein, wenn dein lokales Modell unsicher ist oder du aktuelle Infos brauchst – inklusive deutschem Wikipedia-Kontext. Nach der Antwort kehrt StimmKI direkt zum Offline-Status zurück.</string>
+    <string name="models_cloud_card_title">Nachschauen im Internet</string>
+    <string name="models_cloud_card_body">Dein Modell entscheidet selbst, wann es etwas nachschauen muss, und fragt dich vorher. Nur die Suchwörter gehen ins Internet: an Open-Meteo (Wetter), die Tagesschau (Nachrichten), Wikipedia und die Suchmaschine Scaff. Scaff speichert Anfragen bis zu 12 Monate. Solange der Bereich für Erwachsene gesperrt ist, filtert Cloudflare Seiten ab 18 heraus. Kein Filter findet alles.</string>
 
     <!-- Settings Screen -->
     <string name="settings_title">Einstellungen</string>
@@ -105,11 +108,11 @@
     <string name="settings_test_tts">Stimme testen</string>
     <string name="settings_test_tts_sample">Hallo! Ich bin StimmKI. Schön, dass wir uns unterhalten können.</string>
     <string name="settings_network_section">Betriebsmodus</string>
-    <string name="settings_auto_research">Automatische Online-Recherche</string>
-    <string name="settings_auto_research_desc">Bei aktuellen Fragen oder Unsicherheit automatisch kurz online nachschlagen und danach offline weitermachen.</string>
+    <string name="settings_auto_research">Darf im Internet nachschauen</string>
+    <string name="settings_auto_research_desc">Ist sich das Modell nicht sicher, fragt es dich. Erst nach deinem Ja sucht es, danach geht es offline weiter.</string>
     <string name="settings_appearance_section">Darstellung</string>
     <string name="settings_theme_system">System</string>
-    <string name="settings_theme_dark">Dunkel</string>
+    <string name="settings_theme_dark">Schwarz</string>
     <string name="settings_theme_light">Hell</string>
     <string name="settings_data_section">Daten &amp; Datenschutz</string>
     <string name="settings_clear_chats">Alle lokalen Chats löschen</string>
@@ -121,13 +124,10 @@
 
     <!-- Voices Screen -->
     <string name="voices_title">Stimmen</string>
-    <string name="voices_subtitle">Hör dir Stimmen kurz an und wähle deinen Favoriten. Online nutzt StimmKI auf Wunsch natürliche Gemini-KI-Stimmen – offline automatisch deine gewählte Samsung-/Android-Stimme.</string>
+    <string name="voices_subtitle">Hör dir Stimmen kurz an und wähle deinen Favoriten.</string>
     <string name="voices_active_card_label">Aktive Stimme</string>
-    <string name="voices_active_gemini">Gemini KI · %1$s</string>
     <string name="voices_active_system">Offline · %1$s</string>
     <string name="voices_active_system_default">Offline · Geräte-Standard</string>
-    <string name="voices_section_gemini">Natürliche KI-Stimmen (Gemini)</string>
-    <string name="voices_section_gemini_hint">Sehr natürliche Sprachmelodie über Firebase AI Logic (braucht kurz Internet, kein API-Key nötig). Offline springt automatisch deine Systemstimme ein.</string>
     <string name="voices_section_device">Offline-Stimmen auf deinem Gerät</string>
     <string name="voices_section_device_hint">Direkt von deinem Samsung Fold / Tab S8 Ultra – kostenlos und 100 % ohne Internet.</string>
     <string name="voices_device_empty">Keine deutschen Systemstimmen gefunden. Öffne die Android-Spracheinstellungen, um ein deutsches Sprachpaket herunterzuladen.</string>
@@ -138,7 +138,6 @@
     <string name="voices_select">Wählen</string>
     <string name="voices_info_title">Gut zu wissen</string>
     <string name="voices_info_body">Ein Stimmmodell (TTS) liest Antworten nur vor – es denkt nicht selbst. Deshalb kombinierst du hier deine Lieblingsstimme frei mit deinem lokalen Chat-Modell oder der Online-Recherche.</string>
-    <string name="voices_error_offline">Für die Vorschau einer Gemini-KI-Stimme brauchst du kurz Internet. Offline kannst du direkt alle Stimmen auf deinem Gerät probehören.</string>
     <string name="voices_refresh">Aktualisieren</string>
 
     <!-- Live Phone Call Mode -->
@@ -163,8 +162,10 @@
     <string name="settings_large_text">Große Schrift (Sehhilfe)</string>
     <string name="settings_large_text_desc">Vergrößert alle Texte in der App deutlich für besseres Lesen bei Sehschwäche.</string>
     <!-- Offline Piper voices and Whisper speech recognition -->
-    <string name="offline_voices_title">Weibliche Stimmen ohne Internet</string>
-    <string name="offline_voices_hint">Einmal herunterladen, danach liest dir die Stimme alles ohne Internet vor.</string>
+    <string name="offline_voices_title">Deine Stimmen</string>
+    <string name="offline_voices_hint">Sind schon in der App. Sie lesen dir alles ohne Internet vor.</string>
+    <string name="offline_voices_more">Weitere Stimmen zeigen</string>
+    <string name="offline_voices_less">Weitere Stimmen einklappen</string>
     <string name="offline_download">Herunterladen (%1$d MB)</string>
     <string name="offline_use">Benutzen</string>
     <string name="offline_active">Wird benutzt</string>
@@ -178,4 +179,51 @@
     <string name="whisper_hint">Whisper schreibt ohne Internet mit, was du sagst. Sprich einfach los, nach einer kurzen Pause geht es von selbst weiter. Bairisch klappt nur teilweise.</string>
     <string name="whisper_use_android">Zurück zur Android-Erkennung</string>
     <string name="whisper_low_memory">Achtung: Dein Gerät hat %1$d GB Arbeitsspeicher, empfohlen sind %2$d GB. Die App könnte abstürzen.</string>
+
+    <!-- Hugging Face chat models -->
+    <string name="persona_open_name">Offen</string>
+    <string name="persona_open_desc">Direkt und ungefiltert, antwortet nur mit deinem Modell</string>
+    <string name="hub_title">Offene Modelle ohne Zensur</string>
+    <string name="hub_hint">Einmal im WLAN herunterladen, danach läuft alles auf deinem Gerät. Der Gesprächsstil „Offen“ schaltet sich dazu ein. Ab 18: Die Antworten sind ungefiltert und können falsch oder gefährlich sein.</string>
+    <string name="hub_search_title">Mehr von Hugging Face</string>
+    <string name="hub_search_hint">Zeigt nur Modelle, deren Format die App laden kann.</string>
+    <string name="hub_search_uncensored">Unzensierte zeigen</string>
+    <string name="hub_search_label">Modellname</string>
+    <string name="hub_search_button">Suchen</string>
+    <string name="hub_search_empty">Nichts Passendes gefunden. Probiere ein anderes Wort, zum Beispiel „gemma“ oder „qwen“.</string>
+
+    <!-- Permission to search the internet -->
+    <string name="research_question">Soll ich im Internet nachschauen?</string>
+    <string name="research_words">Ich suche nach: %1$s</string>
+    <string name="research_yes">Live-Internetsuche</string>
+    <string name="research_no">Lokal</string>
+
+    <!-- Device check, normal models, secret code and server -->
+    <string name="check_title">Dein Handy</string>
+    <string name="check_facts">%1$d GB Arbeitsspeicher, %2$d GB Platz frei.</string>
+    <string name="check_large">Starkes Handy. „Gemma 4 klein“ und „Gemma 4 groß“ sollten laufen.</string>
+    <string name="check_small">Passt. Nimm „Gemma 4 klein“, das große Modell ist zu viel für dein Handy.</string>
+    <string name="check_none">Dieses Handy ist leider zu schwach. Ein Modell würde hier wahrscheinlich abstürzen.</string>
+    <string name="check_space">Achtung: Zu wenig Platz. Ein Modell braucht mindestens 3 GB. Lösche zuerst etwas.</string>
+    <string name="standard_title">Normale Modelle</string>
+    <string name="standard_hint">Für alle. Einmal im WLAN herunterladen, danach läuft alles auf deinem Gerät.</string>
+    <string name="adult_title">Unzensierte Modelle</string>
+    <string name="adult_open">Bereich öffnen</string>
+    <string name="adult_question">Wie lautet der Geheimcode?</string>
+    <string name="adult_only">Dieser Bereich ist nur für Erwachsene. Wenn du den Geheimcode nicht kennst, geh bitte zurück.</string>
+    <string name="adult_create">Denk dir einen Geheimcode aus</string>
+    <string name="adult_create_hint">Dieser Bereich ist nur für Erwachsene. Eltern: Legt den Code selbst fest, bevor ihr das Handy weitergebt. Mindestens 4 Zeichen, Zahlen und Buchstaben gehen. Vergessen? Dann hilft nur, die Daten der App zu löschen.</string>
+    <string name="adult_code">Geheimcode</string>
+    <string name="adult_ok">Öffnen</string>
+    <string name="adult_back">Zurück</string>
+    <string name="adult_wrong">Der Geheimcode stimmt nicht.</string>
+    <string name="adult_short">Der Code braucht mindestens 4 Zeichen.</string>
+    <string name="adult_show">Code anzeigen</string>
+    <string name="adult_hide">Code verstecken</string>
+    <string name="adult_wait">Zu oft falsch. Warte 5 Minuten.</string>
+    <string name="adult_lock_again">Bereich wieder sperren</string>
+    <string name="server_offer">Ersatz: Ein kostenloser Server im Internet antwortet statt deines Handys. Das ist langsam, oft 20 Sekunden und mehr. Fremde Freiwillige (AI Horde) könnten mitlesen. Schreib dort nichts Privates.</string>
+    <string name="server_locked">Der Ersatz über einen Server ist nur im Bereich für Erwachsene zu haben.</string>
+    <string name="server_on">Einverstanden, Server benutzen</string>
+    <string name="server_off">Server ausschalten</string>
 </resources>

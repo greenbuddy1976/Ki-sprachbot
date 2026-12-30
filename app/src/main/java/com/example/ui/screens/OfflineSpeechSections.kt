@@ -1,7 +1,5 @@
 package com.example.ui.screens
 
-import android.app.ActivityManager
-import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,6 +19,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.core.DeviceCheck
 import com.example.core.VoiceEngineMode
 import com.example.ui.StimmKiUiState
 import com.example.voice.DownloadProgress
@@ -74,11 +75,18 @@ data class OfflineSpeechActions(
 )
 
 // Deliberately larger than the app theme: these sections are made for users with low vision.
-private val BigTitle = TextStyle(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
-private val BigText = TextStyle(fontSize = 20.sp, lineHeight = 28.sp)
-private val BigButtonText = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
+internal val BigTitle = TextStyle(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
+internal val BigText = TextStyle(fontSize = 20.sp, lineHeight = 28.sp)
+internal val BigButtonText = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
 
-fun LazyListScope.offlineSpeechSections(state: StimmKiUiState, actions: OfflineSpeechActions) {
+/** [moreVoices] are further voices that only show while the user has opened them. */
+fun LazyListScope.offlineSpeechSections(
+    state: StimmKiUiState,
+    actions: OfflineSpeechActions,
+    showMoreVoices: Boolean,
+    onToggleMoreVoices: () -> Unit,
+    moreVoices: LazyListScope.() -> Unit = {}
+) {
     val models = state.offlineModels
 
     item(key = "offline_voices_header") {
@@ -91,29 +99,19 @@ fun LazyListScope.offlineSpeechSections(state: StimmKiUiState, actions: OfflineS
     if (models.error != null) {
         item(key = "offline_models_error") { ErrorCard(models.error, actions.onDismissError) }
     }
-    items(OfflineSpeechCatalog.piperVoices, key = { "piper_${it.id}" }) { voice ->
-        val previewKey = "piper:${voice.id}"
-        ModelCard(
-            id = voice.id,
-            title = voice.displayName,
-            description = voice.description,
-            downloadBytes = voice.downloadBytes,
-            isInstalled = voice.id in models.installed,
-            isActive = state.voiceEngineMode == VoiceEngineMode.PIPER && state.selectedPiperVoiceId == voice.id,
-            progress = models.downloads[voice.id],
-            onDownload = { actions.onDownloadVoice(voice) },
-            onCancel = { actions.onCancelDownload(voice.id) },
-            onSelect = { actions.onSelectVoice(voice) },
-            onDelete = { actions.onDeleteVoice(voice) }
-        ) {
-            val isPlaying = state.previewingVoiceKey == previewKey || state.loadingVoiceKey == previewKey
-            BigOutlinedButton(
-                text = stringResource(if (isPlaying) R.string.voices_stop else R.string.voices_preview),
-                icon = if (isPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow,
-                onClick = { actions.onPreviewVoice(voice) },
-                testTag = "preview_${voice.id}"
-            )
-        }
+    voiceCards(OfflineSpeechCatalog.builtInVoices, state, actions)
+
+    item(key = "more_voices_toggle") {
+        BigOutlinedButton(
+            text = stringResource(if (showMoreVoices) R.string.offline_voices_less else R.string.offline_voices_more),
+            icon = if (showMoreVoices) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+            onClick = onToggleMoreVoices,
+            testTag = "more_voices_toggle"
+        )
+    }
+    if (showMoreVoices) {
+        voiceCards(OfflineSpeechCatalog.piperVoices, state, actions)
+        moreVoices()
     }
 
     item(key = "whisper_header") {
@@ -151,17 +149,49 @@ fun LazyListScope.offlineSpeechSections(state: StimmKiUiState, actions: OfflineS
     }
 }
 
+private fun LazyListScope.voiceCards(
+    voices: List<PiperVoice>,
+    state: StimmKiUiState,
+    actions: OfflineSpeechActions
+) {
+    val models = state.offlineModels
+    items(voices, key = { "piper_${it.id}" }) { voice ->
+        val previewKey = "piper:${voice.id}"
+        ModelCard(
+            id = voice.id,
+            title = voice.displayName,
+            description = voice.description,
+            downloadBytes = voice.downloadBytes,
+            isInstalled = voice.id in models.installed,
+            isActive = state.voiceEngineMode == VoiceEngineMode.PIPER && state.selectedPiperVoiceId == voice.id,
+            progress = models.downloads[voice.id],
+            onDownload = { actions.onDownloadVoice(voice) },
+            onCancel = { actions.onCancelDownload(voice.id) },
+            onSelect = { actions.onSelectVoice(voice) },
+            onDelete = if (voice.isBuiltIn) null else ({ actions.onDeleteVoice(voice) })
+        ) {
+            val isPlaying = state.previewingVoiceKey == previewKey || state.loadingVoiceKey == previewKey
+            BigOutlinedButton(
+                text = stringResource(if (isPlaying) R.string.voices_stop else R.string.voices_preview),
+                icon = if (isPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                onClick = { actions.onPreviewVoice(voice) },
+                testTag = "preview_${voice.id}"
+            )
+        }
+    }
+}
+
 @Composable
-private fun SectionHeader(title: String, hint: String) {
+internal fun SectionHeader(title: String, hint: String) {
     Column(modifier = Modifier.padding(top = 8.dp)) {
-        Text(title, style = BigTitle, modifier = Modifier.semantics { heading() })
+        Text(title, style = BigTitle, color = MaterialTheme.colorScheme.primary, modifier = Modifier.semantics { heading() })
         Spacer(Modifier.height(4.dp))
         Text(hint, style = BigText)
     }
 }
 
 @Composable
-private fun ErrorCard(message: String, onDismiss: () -> Unit) {
+internal fun ErrorCard(message: String, onDismiss: () -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
@@ -176,7 +206,7 @@ private fun ErrorCard(message: String, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun ModelCard(
+internal fun ModelCard(
     id: String,
     title: String,
     description: String,
@@ -187,7 +217,7 @@ private fun ModelCard(
     onDownload: () -> Unit,
     onCancel: () -> Unit,
     onSelect: () -> Unit,
-    onDelete: () -> Unit,
+    onDelete: (() -> Unit)?,
     warning: String? = null,
     extraButtons: @Composable () -> Unit
 ) {
@@ -201,7 +231,7 @@ private fun ModelCard(
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column {
-                Text(title, style = BigTitle)
+                Text(title, style = BigTitle, color = MaterialTheme.colorScheme.primary)
                 Text(description, style = BigText)
             }
             if (warning != null && !isInstalled) {
@@ -226,21 +256,23 @@ private fun ModelCard(
                         )
                     }
                     extraButtons()
-                    BigOutlinedButton(
-                        text = stringResource(R.string.offline_delete),
-                        icon = Icons.Filled.Delete,
-                        onClick = { confirmDelete = true },
-                        testTag = "delete_$id"
-                    )
+                    if (onDelete != null) {
+                        BigOutlinedButton(
+                            text = stringResource(R.string.offline_delete),
+                            icon = Icons.Filled.Delete,
+                            onClick = { confirmDelete = true },
+                            testTag = "delete_$id"
+                        )
+                    }
                 }
             }
         }
     }
 
-    if (confirmDelete) {
+    if (confirmDelete && onDelete != null) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(R.string.offline_delete_question, title), style = BigTitle) },
+            title = { Text(stringResource(R.string.offline_delete_question, title), style = BigTitle, color = MaterialTheme.colorScheme.primary) },
             text = { Text(stringResource(R.string.offline_delete_hint), style = BigText) },
             confirmButton = {
                 BigButton(
@@ -264,7 +296,7 @@ private fun ModelCard(
 }
 
 @Composable
-private fun DownloadStatus(id: String, progress: DownloadProgress, onCancel: () -> Unit) {
+internal fun DownloadStatus(id: String, progress: DownloadProgress, onCancel: () -> Unit) {
     if (progress.isUnpacking) {
         Text(stringResource(R.string.offline_unpacking), style = BigText)
         LinearProgressIndicator(Modifier.fillMaxWidth().height(16.dp))
@@ -309,7 +341,7 @@ private fun BigStatus(text: String) {
 }
 
 @Composable
-private fun BigButton(text: String, onClick: () -> Unit, testTag: String, icon: ImageVector? = null) {
+internal fun BigButton(text: String, onClick: () -> Unit, testTag: String, icon: ImageVector? = null) {
     Button(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
@@ -319,7 +351,7 @@ private fun BigButton(text: String, onClick: () -> Unit, testTag: String, icon: 
 }
 
 @Composable
-private fun BigOutlinedButton(text: String, onClick: () -> Unit, testTag: String, icon: ImageVector? = null) {
+internal fun BigOutlinedButton(text: String, onClick: () -> Unit, testTag: String, icon: ImageVector? = null) {
     OutlinedButton(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
@@ -340,7 +372,7 @@ private fun BigButtonContent(text: String, icon: ImageVector?) {
 
 /** Android may freeze the app when the screen turns off, which would interrupt a long download. */
 @Composable
-private fun KeepScreenOn() {
+internal fun KeepScreenOn() {
     val view = LocalView.current
     DisposableEffect(view) {
         view.keepScreenOn = true
@@ -349,14 +381,9 @@ private fun KeepScreenOn() {
 }
 
 @Composable
-private fun deviceRamGb(): Int {
+internal fun deviceRamGb(): Int {
     val context = LocalContext.current
-    return remember(context) {
-        val info = ActivityManager.MemoryInfo()
-        (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
-        // totalMem excludes memory reserved by the kernel, so round up to the advertised size.
-        Math.ceil(info.totalMem / 1_073_741_824.0).toInt()
-    }
+    return remember(context) { DeviceCheck.of(context).ramGb }
 }
 
 private fun megabytes(bytes: Long): Int = (bytes / 1_000_000L).toInt()

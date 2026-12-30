@@ -25,6 +25,24 @@ android {
     ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
   }
 
+  // The junior app comes with a secret code, so parents can send it without touching the phone first.
+  // Only a hash is stored here, but a short code can be recovered from it with some effort.
+  // Its own applicationId lets both apps be installed side by side.
+  flavorDimensions += "audience"
+  productFlavors {
+    create("erwachsene") {
+      dimension = "audience"
+      buildConfigField("String", "PRESET_CODE_SALT", "\"\"")
+      buildConfigField("String", "PRESET_CODE_HASH", "\"\"")
+    }
+    create("junior") {
+      dimension = "audience"
+      applicationIdSuffix = ".junior"
+      buildConfigField("String", "PRESET_CODE_SALT", "\"pBi4aQNL8pwYjlwtLfEnAg==\"")
+      buildConfigField("String", "PRESET_CODE_HASH", "\"Fwqc8njPoJe6349WENxry75gZvQ=\"")
+    }
+  }
+
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
   // and updating Android apps in AI Studio.
   signingConfigs {
@@ -66,6 +84,8 @@ android {
     compose = true
     buildConfig = true
   }
+  // Compressed native libraries halve the APK, which is sent from phone to phone.
+  packaging { jniLibs { useLegacyPackaging = true } }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {
     includeInApk = false
@@ -112,6 +132,7 @@ dependencies {
   implementation(libs.mediapipe.tasks.genai)
   implementation(variantOf(libs.sherpa.onnx) { artifactType("aar") })
   implementation(libs.commons.compress)
+  implementation(libs.litertlm.android)
   implementation(libs.converter.moshi)
   implementation(libs.firebase.ai)
   // Uncomment to use Firestore:

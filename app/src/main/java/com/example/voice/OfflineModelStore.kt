@@ -54,6 +54,7 @@ private class ModelStoreException(message: String) : Exception(message)
 class OfflineModelStore(
     private val filesDir: File,
     private val scope: CoroutineScope,
+    private val openAsset: (String) -> InputStream,
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -71,16 +72,43 @@ class OfflineModelStore(
     fun whisperDir(model: WhisperModel) = File(whisperRoot, model.id)
 
     // sherpa-onnx aborts the whole process on missing files, so always check this before loading.
-    fun isInstalled(voice: PiperVoice): Boolean = isCompleteVoice(voiceDir(voice), voice)
+    fun isInstalled(voice: PiperVoice): Boolean = voice.isBuiltIn || isCompleteVoice(voiceDir(voice), voice)
+
+    /** Returns the folder of an installed voice. A built-in voice is copied there first, as sherpa-onnx needs files. */
+    @Synchronized
+    fun prepare(voice: PiperVoice): File {
+        val target = voiceDir(voice)
+        if (!voice.isBuiltIn || isCompleteVoice(target, voice)) return target
+        val temp = File(voicesDir, "${voice.folderName}.copying")
+        temp.deleteRecursively()
+        for (name in OfflineSpeechCatalog.builtInFiles) {
+            val out = File(temp, name)
+            out.parentFile?.mkdirs()
+            openAsset("voices/${voice.folderName}/$name").use { input -> out.outputStream().use { input.copyTo(it) } }
+        }
+        target.deleteRecursively()
+        if (!temp.renameTo(target)) throw IOException("Cannot move $temp to $target")
+        return target
+    }
 
     fun isInstalled(model: WhisperModel): Boolean =
         model.files.all { File(whisperDir(model), it.name).length() == it.sizeBytes }
 
     fun download(voice: PiperVoice, onInstalled: () -> Unit) =
-        startDownload(voice.id, voice.downloadBytes, onInstalled) { installVoice(voice) }
+        startDownload(voice.id, voice.downloadBytes, { isInstalled(voice) }, onInstalled) { installVoice(voice) }
 
     fun download(model: WhisperModel, onInstalled: () -> Unit) =
-        startDownload(model.id, model.downloadBytes, onInstalled) { installWhisper(model) }
+        startDownload(model.id, model.downloadBytes, { isInstalled(model) }, onInstalled) {
+            installFiles(model.id, whisperDir(model), model.files)
+        }
+
+    /** Downloads one chat model to [target]; an interrupted download is continued. */
+    fun download(id: String, file: ModelFile, target: File, onInstalled: () -> Unit) {
+        val local = file.copy(name = target.name)
+        startDownload(id, file.sizeBytes, { target.length() == file.sizeBytes }, onInstalled) {
+            installFiles(id, checkNotNull(target.parentFile), listOf(local))
+        }
+    }
 
     fun cancelDownload(id: String) {
         jobs[id]?.cancel()
@@ -102,6 +130,7 @@ class OfflineModelStore(
     private fun startDownload(
         id: String,
         totalBytes: Long,
+        isComplete: () -> Boolean,
         onInstalled: () -> Unit,
         install: suspend () -> Unit
     ) {
@@ -114,7 +143,7 @@ class OfflineModelStore(
                 launch(Dispatchers.IO) { install() }.join()
                 coroutineContext.ensureActive()
                 refreshInstalled()
-                if (id in _state.value.installed) onInstalled()
+                if (isComplete()) onInstalled()
             } finally {
                 _state.update { it.copy(downloads = it.downloads - id) }
             }
@@ -168,20 +197,21 @@ class OfflineModelStore(
         }
     }
 
-    private suspend fun installWhisper(model: WhisperModel) = reportingErrors {
-        val dir = whisperDir(model).apply { mkdirs() }
-        val alreadyThere = model.files.sumOf { f ->
+    private suspend fun installFiles(id: String, dir: File, files: List<ModelFile>) = reportingErrors {
+        dir.mkdirs()
+        val totalBytes = files.sumOf { it.sizeBytes }
+        val alreadyThere = files.sumOf { f ->
             maxOf(File(dir, f.name).length(), File(dir, "${f.name}.part").length())
         }
-        requireFreeSpace(model.downloadBytes - alreadyThere)
+        requireFreeSpace(totalBytes - alreadyThere)
         var finished = 0L
-        for (file in model.files) {
+        for (file in files) {
             val target = File(dir, file.name)
             if (target.length() != file.sizeBytes) {
                 val part = File(dir, "${file.name}.part")
                 retrying {
                     downloadTo(file.url, part, expectedSize = file.sizeBytes) { done, _ ->
-                        setProgress(model.id, DownloadProgress(finished + done, model.downloadBytes))
+                        setProgress(id, DownloadProgress(finished + done, totalBytes))
                     }
                     if (sha256(part) != file.sha256) {
                         part.delete()
@@ -286,7 +316,7 @@ class OfflineModelStore(
     private fun refreshInstalled() = _state.update { it.copy(installed = findInstalled()) }
 
     private fun findInstalled(): Set<String> =
-        OfflineSpeechCatalog.piperVoices.filter(::isInstalled).map { it.id }.toSet() +
+        (OfflineSpeechCatalog.builtInVoices + OfflineSpeechCatalog.piperVoices).filter(::isInstalled).map { it.id }.toSet() +
             OfflineSpeechCatalog.whisperModels.filter(::isInstalled).map { it.id }
 
     companion object {

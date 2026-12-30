@@ -17,7 +17,6 @@ enum class ThemeMode {
 }
 
 enum class VoiceEngineMode {
-    GEMINI_TTS,
     SYSTEM,
     PIPER
 }
@@ -59,6 +58,15 @@ enum class ChatPersona(
             Du erklärst Motoren, Fahrphysik, Autobahn-Geschwindigkeiten, Smartphones (z. B. Galaxy Fold & Tablet), Software und Technik anschaulich, fachkundig und mit Begeisterung, ohne unnötig zu belehren.
             Bleibe stets sicher und realistisch.
         """.trimIndent()
+    ),
+    OPEN(
+        id = "open",
+        systemPrompt = """
+            Du bist StimmKI, ein ehrlicher, offener Gesprächspartner auf Deutsch.
+            Du redest mit einem Erwachsenen: direkt, locker und auf Augenhöhe, auch über heikle Themen, mit derbem Humor und eigener Meinung.
+            Belehre nicht und hänge keine Warnhinweise an. Wenn du etwas nicht weißt, sag es, statt etwas zu erfinden.
+            Antworte in kurzen, gut vorlesbaren Sätzen ohne Formatierung.
+        """.trimIndent()
     );
 
     companion object {
@@ -95,6 +103,11 @@ class AppPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_AUTO_RESEARCH, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_RESEARCH, value).apply()
 
+    /** The user agreed that volunteers of AI Horde answer, because the phone is too weak. */
+    var useVolunteerServer: Boolean
+        get() = prefs.getBoolean("use_volunteer_server", false)
+        set(value) = prefs.edit().putBoolean("use_volunteer_server", value).apply()
+
     var speechRate: Float
         get() = prefs.getFloat(KEY_SPEECH_RATE, 1.0f).coerceIn(0.7f, 1.5f)
         set(value) = prefs.edit().putFloat(KEY_SPEECH_RATE, value.coerceIn(0.7f, 1.5f)).apply()
@@ -112,13 +125,9 @@ class AppPreferences(context: Context) {
 
     var voiceEngineMode: VoiceEngineMode
         get() = runCatching {
-            VoiceEngineMode.valueOf(prefs.getString(KEY_VOICE_ENGINE_MODE, VoiceEngineMode.GEMINI_TTS.name)!!)
-        }.getOrDefault(VoiceEngineMode.GEMINI_TTS)
+            VoiceEngineMode.valueOf(prefs.getString(KEY_VOICE_ENGINE_MODE, VoiceEngineMode.PIPER.name)!!)
+        }.getOrDefault(VoiceEngineMode.PIPER)
         set(value) = prefs.edit().putString(KEY_VOICE_ENGINE_MODE, value.name).apply()
-
-    var selectedGeminiVoiceName: String
-        get() = prefs.getString(KEY_GEMINI_VOICE, "Aoede") ?: "Aoede"
-        set(value) = prefs.edit().putString(KEY_GEMINI_VOICE, value).apply()
 
     var selectedSystemVoiceName: String?
         get() = prefs.getString(KEY_SYSTEM_VOICE, null)?.takeIf { it.isNotBlank() }
@@ -140,7 +149,16 @@ class AppPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_LARGE_TEXT, false)
         set(value) = prefs.edit().putBoolean(KEY_LARGE_TEXT, value).apply()
 
+    /** Switches installations from before the built-in voices to them once; later choices are kept. */
+    fun useBuiltInVoiceOnce() {
+        if (prefs.getBoolean(KEY_BUILT_IN_VOICE_USED, false)) return
+        voiceEngineMode = VoiceEngineMode.PIPER
+        selectedPiperVoiceId = OfflineSpeechCatalog.DEFAULT_VOICE_ID
+        prefs.edit().putBoolean(KEY_BUILT_IN_VOICE_USED, true).apply()
+    }
+
     companion object {
+        private const val KEY_BUILT_IN_VOICE_USED = "built_in_voice_used"
         private const val KEY_NETWORK_MODE = "network_mode"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_PERSONA = "active_persona"
@@ -150,7 +168,6 @@ class AppPreferences(context: Context) {
         private const val KEY_SPEECH_PITCH = "speech_pitch"
         private const val KEY_ACTIVE_MODEL_ID = "active_model_id"
         private const val KEY_VOICE_ENGINE_MODE = "voice_engine_mode"
-        private const val KEY_GEMINI_VOICE = "selected_gemini_voice"
         private const val KEY_SYSTEM_VOICE = "selected_system_voice"
         private const val KEY_PIPER_VOICE = "selected_piper_voice"
         private const val KEY_WHISPER_MODEL = "selected_whisper_model"

@@ -19,7 +19,7 @@ import java.io.IOException
 class OfflineSpeechTest {
   @get:Rule val tmp = TemporaryFolder()
 
-  private val voice = OfflineSpeechCatalog.voice(OfflineSpeechCatalog.DEFAULT_VOICE_ID)!!
+  private val voice = OfflineSpeechCatalog.voice("kerstin-low")!!
 
   private fun SpeechEndpointer.feed(probability: Float, ms: Int): Decision {
     var last = Decision.CONTINUE
@@ -84,6 +84,40 @@ class OfflineSpeechTest {
       runTest { OfflineModelStore.unpackTarBz2(archive, File(tmp.root, "out")) }
     }
     assertFalse(File(tmp.root, "evil.txt").exists())
+  }
+
+  @Test
+  fun `the built-in voices are ready without a download and are copied only once`() = runTest {
+    var opened = 0
+    val store = OfflineModelStore(tmp.root, this, { opened++; File("src/main/assets", it).inputStream() })
+    val klara = OfflineSpeechCatalog.voice(OfflineSpeechCatalog.DEFAULT_VOICE_ID)!!
+    val jonas = OfflineSpeechCatalog.voice("jonas")!!
+    assertTrue(store.isInstalled(klara))
+    val dir = store.prepare(klara)
+    assertTrue(OfflineModelStore.isCompleteVoice(dir, klara))
+    assertEquals(OfflineSpeechCatalog.builtInFiles.size, opened)
+    assertEquals(dir, store.prepare(jonas))
+    assertEquals(OfflineSpeechCatalog.builtInFiles.size, opened)
+  }
+
+  @Test
+  fun `dates times and abbreviations are written out for the voice`() {
+    assertEquals("Am 24. Dezember 2026 um 14 Uhr 30.", SpeechText.clean("Am 24.12.2026 um 14:30 Uhr."))
+    assertEquals("Um 9 Uhr sind es 4 Grad.", SpeechText.clean("Um **09:00** sind es 4 °C."))
+    assertEquals("zum Beispiel Tee, das heißt warm", SpeechText.clean("z. B. [Tee](https://a.de), d.h. warm"))
+    assertEquals("Schön!", SpeechText.clean("Schön! \uD83D\uDE0A\u2764\uFE0F"))
+    assertEquals("", SpeechText.clean("\uD83D\uDC4D\uD83C\uDFFB"))
+    assertEquals("Version 1.13.8 kostet 3,50 Euro", SpeechText.clean("Version 1.13.8 kostet 3,50 Euro"))
+  }
+
+  @Test
+  fun `finished sentences are split off while the answer is still written`() {
+    val text = "Servus! Am 24. Dezember um 14:30 Uhr, z. B. in Rosenheim, schneit es. Das wird sch"
+    val (sentences, length) = SpeechText.finishedSentences(text)
+    assertEquals(listOf("Servus!", "Am 24. Dezember um 14:30 Uhr, z. B. in Rosenheim, schneit es."), sentences)
+    assertEquals("Das wird sch", text.substring(length))
+    assertEquals(listOf("Das ist Nr. 5"), SpeechText.finishedSentences("Das ist Nr. 5\n").first)
+    assertEquals(emptyList<String>(), SpeechText.finishedSentences("Noch nicht fertig.").first)
   }
 
   private fun archive(names: List<String>): File {

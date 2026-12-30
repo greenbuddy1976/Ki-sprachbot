@@ -44,6 +44,7 @@ mediapipeTasksGenai = "0.10.35"
 # Keep on 1.13.x: sherpa-onnx 2.x removed espeak-ng, which the Piper voices need.
 sherpaOnnx = "1.13.8"
 commonsCompress = "1.28.0"
+litertlm = "0.21.0"
 
 
 [libraries]
@@ -100,6 +101,7 @@ androidx-credentials-play-services = { group = "androidx.credentials", name = "c
 googleid = { group = "com.google.android.libraries.identity.googleid", name = "googleid", version.ref = "googleid" }
 mediapipe-tasks-genai = { group = "com.google.mediapipe", name = "tasks-genai", version.ref = "mediapipeTasksGenai" }
 sherpa-onnx = { group = "com.k2fsa.sherpa.onnx", name = "sherpa-onnx-static-link-onnxruntime", version.ref = "sherpaOnnx" }
+litertlm-android = { group = "com.google.ai.edge.litertlm", name = "litertlm-android", version.ref = "litertlm" }
 commons-compress = { group = "org.apache.commons", name = "commons-compress", version.ref = "commonsCompress" }
 
 

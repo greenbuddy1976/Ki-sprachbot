@@ -91,11 +91,15 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.ui.components.OwnRecognitionCard
+import com.example.voice.OfflineSpeechCatalog
+import com.example.voice.WhisperModel
 import com.example.core.ChatPersona
 import com.example.data.local.ChatMessageEntity
 import com.example.data.local.ChatSessionEntity
 import com.example.ui.StimmKiUiState
 import com.example.ui.components.EngineStatusPill
+import com.example.ui.components.ResearchQuestionCard
 import com.example.ui.components.SourceBadge
 import com.example.ui.components.VoiceWaveformBars
 
@@ -118,6 +122,9 @@ fun ChatScreen(
     onDeleteSession: (Long) -> Unit,
     onOpenModels: () -> Unit,
     onDismissError: () -> Unit,
+    onAnswerResearch: (Boolean) -> Unit,
+    onDownloadWhisper: (WhisperModel) -> Unit,
+    onCancelDownload: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -187,7 +194,7 @@ fun ChatScreen(
                     .width(276.dp)
                     .fillMaxHeight(),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                tonalElevation = 1.dp
+                tonalElevation = 0.dp
             ) {
                 SessionHistoryPane(
                     sessions = state.sessions,
@@ -288,12 +295,13 @@ fun ChatScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(ChatPersona.entries) { persona ->
+                items(ChatPersona.entries.filter { it != ChatPersona.OPEN || state.isAdult }) { persona ->
                     val label = when (persona) {
                         ChatPersona.LISTENER -> stringResource(R.string.persona_listener_name)
                         ChatPersona.FACTS -> stringResource(R.string.persona_facts_name)
                         ChatPersona.ROLEPLAY -> stringResource(R.string.persona_roleplay_name)
                         ChatPersona.TECH -> stringResource(R.string.persona_tech_name)
+                        ChatPersona.OPEN -> stringResource(R.string.persona_open_name)
                     }
                     FilterChip(
                         selected = state.activePersona == persona,
@@ -332,7 +340,7 @@ fun ChatScreen(
                         ) {
                             Text(
                                 text = activeError,
-                                style = MaterialTheme.typography.bodySmall,
+                                style = BigText,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                                 modifier = Modifier.weight(1f)
                             )
@@ -401,13 +409,38 @@ fun ChatScreen(
                         if (state.isGenerating) {
                             item(key = "streaming_bubble") {
                                 StreamingBubble(
-                                    status = state.engineStatusLabel ?: stringResource(R.string.status_thinking),
+                                    status = if (state.isEngineLoading) {
+                                        stringResource(R.string.status_loading_model)
+                                    } else {
+                                        state.engineStatusLabel ?: stringResource(R.string.status_thinking)
+                                    },
                                     text = state.streamingText
                                 )
                             }
                         }
                     }
                 }
+            }
+
+            state.researchQuestion?.let { query ->
+                ResearchQuestionCard(
+                    query = query,
+                    onAnswer = onAnswerResearch,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                )
+            }
+
+            val ownRecognition = OfflineSpeechCatalog.fallbackWhisper
+            val ownDownload = state.offlineModels.downloads[ownRecognition.id]
+            if (state.speechInput.offerOwnRecognition || ownDownload != null) {
+                OwnRecognitionCard(
+                    model = ownRecognition,
+                    progress = ownDownload,
+                    error = state.offlineModels.error,
+                    onDownload = { onDownloadWhisper(ownRecognition) },
+                    onCancel = { onCancelDownload(ownRecognition.id) },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                )
             }
 
             // Voice Listening Overlay Row
@@ -434,7 +467,13 @@ fun ChatScreen(
                             VoiceWaveformBars(level = state.speechInput.rmsLevel)
                             Text(
                                 text = state.speechInput.partialText.ifBlank {
-                                    stringResource(R.string.status_listening)
+                                    stringResource(
+                                        when {
+                                            state.speechInput.isStarting -> R.string.status_mic_starting
+                                            state.speechInput.isTranscribing -> R.string.status_mic_working
+                                            else -> R.string.status_listening
+                                        }
+                                    )
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -457,7 +496,7 @@ fun ChatScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                tonalElevation = 2.dp
+                tonalElevation = 0.dp
             ) {
                 Box(
                     modifier = Modifier
@@ -676,8 +715,7 @@ private fun WelcomeContent(
                 ) {
                     Text(
                         text = stringResource(R.string.chat_welcome_title),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        style = MaterialTheme.typography.headlineMedium
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
@@ -814,7 +852,8 @@ private fun MessageBubble(
                     ) {
                         SourceBadge(
                             source = message.source,
-                            sourceDetail = message.sourceDetail
+                            sourceDetail = message.sourceDetail,
+                            modifier = Modifier.weight(1f, fill = false) // keeps room for the buttons
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(

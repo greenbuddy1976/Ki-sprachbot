@@ -161,9 +161,19 @@ fun SourceBadge(
 ) {
     val (label, tint, bg) = when (source) {
         "local" -> Triple(
-            sourceDetail?.let { "Lokal · ${it.take(18)}" } ?: "Lokal auf dem Gerät",
+            sourceDetail?.let { "Lokal · ${it.take(60)}" } ?: "Lokal auf dem Gerät",
             MaterialTheme.colorScheme.primary,
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        )
+        "server" -> Triple(
+            "Vom Server" + sourceDetail?.let { " · ${it.take(40)}" }.orEmpty(),
+            MaterialTheme.colorScheme.secondary,
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+        )
+        "web" -> Triple(
+            "Aus dem Internet" + sourceDetail?.let { " · ${it.take(60)}" }.orEmpty(),
+            MaterialTheme.colorScheme.secondary,
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
         )
         "wikipedia" -> Triple(
             "Online · Gemini + Wikipedia",
@@ -193,9 +203,9 @@ fun SourceBadge(
         Spacer(Modifier.width(5.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.bodyLarge,
             color = tint,
-            maxLines = 1
+            maxLines = 3
         )
     }
 }

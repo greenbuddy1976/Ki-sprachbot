@@ -42,10 +42,12 @@ import com.example.core.NetworkMode
 import com.example.core.VoiceEngineMode
 import com.example.ui.screens.CallOverlay
 import com.example.ui.screens.ChatScreen
+import com.example.ui.screens.HubModelActions
 import com.example.ui.screens.ModelsScreen
 import com.example.ui.screens.OfflineSpeechActions
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.VoicesScreen
+import com.example.voice.OfflineSpeechCatalog
 
 @Composable
 fun StimmKiApp(
@@ -166,13 +168,14 @@ fun StimmKiApp(
                             onSelectSession = viewModel::selectSession,
                             onDeleteSession = viewModel::deleteSession,
                             onOpenModels = { viewModel.selectTab(AppDestination.MODELS) },
-                            onDismissError = viewModel::dismissError
+                            onDismissError = viewModel::dismissError,
+                            onAnswerResearch = viewModel::answerResearchQuestion,
+                            onDownloadWhisper = viewModel::downloadWhisperModel,
+                            onCancelDownload = viewModel::cancelModelDownload
                         )
 
                         AppDestination.VOICES -> VoicesScreen(
                             state = state,
-                            onSelectGeminiVoice = viewModel::selectGeminiVoice,
-                            onPreviewGeminiVoice = viewModel::previewGeminiVoice,
                             onSelectSystemVoice = viewModel::selectSystemVoice,
                             onPreviewSystemVoice = viewModel::previewSystemVoice,
                             offlineSpeechActions = OfflineSpeechActions(
@@ -193,6 +196,18 @@ fun StimmKiApp(
                         AppDestination.MODELS -> ModelsScreen(
                             state = state,
                             onImportModel = viewModel::importLocalModel,
+                            hubModelActions = HubModelActions(
+                                onDownload = viewModel::downloadHubModel,
+                                onUse = viewModel::useHubModel,
+                                onDelete = viewModel::deleteHubModel,
+                                onCancelDownload = viewModel::cancelModelDownload,
+                                onSearch = viewModel::searchHubModels,
+                                onSearchUncensored = viewModel::searchUncensoredHubModels,
+                                onUnlock = viewModel::unlockAdultArea,
+                                onLock = viewModel::lockAdultArea,
+                                onUseServer = viewModel::setUseVolunteerServer,
+                                onDismissError = viewModel::dismissModelError
+                            ),
                             onToggleActiveModel = viewModel::toggleActiveModel,
                             onDeleteModel = viewModel::deleteModel,
                             onUnloadEngine = viewModel::unloadLocalEngine,
@@ -221,8 +236,8 @@ fun StimmKiApp(
             enter = fadeIn(),
             exit = fadeOut()
         ) {
-            val voiceLabel = if (state.voiceEngineMode == VoiceEngineMode.GEMINI_TTS) {
-                state.selectedGeminiVoiceName
+            val voiceLabel = if (state.voiceEngineMode == VoiceEngineMode.PIPER) {
+                OfflineSpeechCatalog.voice(state.selectedPiperVoiceId)?.displayName ?: "Offline-Stimme"
             } else {
                 "Offline-Stimme"
             }
@@ -231,16 +246,21 @@ fun StimmKiApp(
                 ChatPersona.FACTS -> stringResource(R.string.persona_facts_name)
                 ChatPersona.ROLEPLAY -> stringResource(R.string.persona_roleplay_name)
                 ChatPersona.TECH -> stringResource(R.string.persona_tech_name)
+                ChatPersona.OPEN -> stringResource(R.string.persona_open_name)
             }
             CallOverlay(
                 callState = state.callState,
+                researchQuestion = state.researchQuestion,
+                onAnswerResearch = viewModel::answerResearchQuestion,
                 voiceLabel = voiceLabel,
                 personaLabel = personaLabel,
-                canUseLiveMode = state.isOnline && state.networkMode != NetworkMode.OFFLINE_ONLY,
+                canUseLiveMode = state.isOnline && state.networkMode != NetworkMode.OFFLINE_ONLY &&
+                    viewModel.isGeminiAvailable(),
                 onHangUp = viewModel::endVoiceCall,
                 onToggleMute = viewModel::toggleCallMute,
                 onToggleSubtitles = viewModel::toggleCallSubtitles,
-                onSwitchMode = viewModel::switchCallMode
+                onSwitchMode = viewModel::switchCallMode,
+                isModelLoading = state.isEngineLoading
             )
         }
     }

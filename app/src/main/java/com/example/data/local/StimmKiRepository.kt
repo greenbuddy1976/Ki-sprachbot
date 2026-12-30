@@ -78,12 +78,6 @@ class StimmKiRepository(
     suspend fun getModelById(id: Long): LocalModelEntity? = modelDao.getModelById(id)
 
     suspend fun importModelFromUri(uri: Uri): ModelImportResult = withContext(Dispatchers.IO) {
-        if (modelDao.countModels() >= MAX_LOCAL_MODELS) {
-            return@withContext ModelImportResult.Error(
-                "Es sind bereits 3 lokale Modelle gespeichert. Lösche zuerst eines."
-            )
-        }
-
         val rawName = resolveDisplayName(uri) ?: "lokales_modell.task"
         val lower = rawName.lowercase()
         val validExt = ALLOWED_EXTENSIONS.any { lower.endsWith(it) }
@@ -143,6 +137,17 @@ class StimmKiRepository(
         }
     }
 
+    fun downloadTarget(fileName: String): File = File(modelsDir, fileName)
+
+    /** Adds a model that was downloaded to [downloadTarget], unless it is already listed. */
+    suspend fun registerDownloadedModel(file: File, displayName: String): LocalModelEntity =
+        modelDao.getModelByFileName(file.name) ?: LocalModelEntity(
+            displayName = displayName,
+            fileName = file.name,
+            filePath = file.absolutePath,
+            sizeBytes = file.length()
+        ).let { it.copy(id = modelDao.insertModel(it)) }
+
     suspend fun deleteModel(model: LocalModelEntity) = withContext(Dispatchers.IO) {
         runCatching {
             val f = File(model.filePath)
@@ -164,7 +169,6 @@ class StimmKiRepository(
     }
 
     companion object {
-        const val MAX_LOCAL_MODELS = 3
         private val ALLOWED_EXTENSIONS = listOf(".task", ".bin", ".litertlm")
     }
 }

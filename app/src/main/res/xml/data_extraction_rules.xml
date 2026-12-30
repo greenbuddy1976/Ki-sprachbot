@@ -2,6 +2,7 @@
 <!-- Downloaded models exceed the backup quota and can be downloaded again. -->
 <data-extraction-rules>
     <cloud-backup>
+        <exclude domain="file" path="models/" />
         <exclude domain="file" path="voices/" />
         <exclude domain="file" path="whisper/" />
     </cloud-backup>

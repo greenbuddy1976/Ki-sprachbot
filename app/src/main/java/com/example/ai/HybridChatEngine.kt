@@ -4,29 +4,27 @@ import com.example.core.ChatPersona
 import com.example.core.NetworkMode
 import com.example.data.local.ChatMessageEntity
 import com.example.data.local.LocalModelEntity
+import java.util.Locale
 
 data class HybridReply(
     val text: String,
-    val source: String, // "local", "online", "wikipedia"
+    val source: String, // "local", "web", "online", "wikipedia"
     val sourceDetail: String? = null
 )
 
+/**
+ * With a local model everything is answered on the device. The model itself decides when it has to
+ * look something up, and nothing is searched before the user has agreed. Gemini only answers when
+ * there is no local model or the user chose the online mode, and only if Firebase is set up.
+ */
 class HybridChatEngine(
     private val localEngine: LocalLlmEngine,
     private val geminiEngine: GeminiResearchEngine,
-    private val wikipediaClient: WikipediaResearchClient
+    private val wikipediaClient: WikipediaResearchClient,
+    private val webResearch: WebResearch,
+    private val volunteerServer: VolunteerServer,
+    private val isGeminiAvailable: () -> Boolean
 ) {
-    private val freshQuestionRegex = Regex(
-        "\\b(aktuell|heute|gestern|morgen|news|nachrichten|wetter|preis|kurs|ergebnis|2025|2026|2027|neueste|aktuelle|release|wann erscheint|wer ist aktuell)\\b",
-        RegexOption.IGNORE_CASE
-    )
-    private val uncertaintyRegex = Regex(
-        "(\\[SUCHE_NOETIG]|ich bin mir nicht sicher|ich weiß es nicht|keine aktuellen informationen|dazu habe ich keine verlässlichen|mein wissensstand)",
-        RegexOption.IGNORE_CASE
-    )
-
-    fun shouldAutoResearch(prompt: String): Boolean = freshQuestionRegex.containsMatchIn(prompt)
-
     suspend fun generateReply(
         prompt: String,
         history: List<ChatMessageEntity>,
@@ -36,100 +34,119 @@ class HybridChatEngine(
         isOnline: Boolean,
         activeModel: LocalModelEntity?,
         forceOnlineResearch: Boolean,
+        isAdult: Boolean,
+        useVolunteerServer: Boolean,
+        askForResearch: suspend (query: String) -> Boolean,
         onStatus: (String) -> Unit,
         onStreamDelta: (String) -> Unit
     ): Result<HybridReply> {
-        // 1. Strict offline mode
-        if (networkMode == NetworkMode.OFFLINE_ONLY) {
-            if (activeModel == null) {
-                return Result.failure(
-                    IllegalStateException(
-                        "Du bist im Modus „Nur Offline“, aber es ist noch kein lokales Modell importiert. Importiere eine kompatible .task-/.bin-Datei im Tab „Modelle“ oder wechsle auf „Hybrid“."
-                    )
-                )
-            }
-            onStatus("Denkt lokal nach…")
-            return localEngine.generateLocalReply(activeModel, persona, history, prompt).map { text ->
-                HybridReply(
-                    text = text.replace("[SUCHE_NOETIG]", "").trim(),
-                    source = "local",
-                    sourceDetail = activeModel.displayName
-                )
-            }
+        val useGemini = isAdult && isGeminiAvailable() && isOnline && networkMode != NetworkMode.OFFLINE_ONLY &&
+            (activeModel == null || networkMode == NetworkMode.ONLINE)
+        if (useGemini) {
+            return askGemini(prompt, history, persona, autoResearch || forceOnlineResearch, onStatus, onStreamDelta)
         }
-
-        // 2. Hybrid mode: try local model first unless online research is requested/triggered
-        val needsOnlineFirst = forceOnlineResearch ||
-            (autoResearch && shouldAutoResearch(prompt)) ||
-            networkMode == NetworkMode.ONLINE
-
-        if (!needsOnlineFirst && activeModel != null) {
-            onStatus("Denkt lokal nach…")
-            val localResult = localEngine.generateLocalReply(activeModel, persona, history, prompt)
-            if (localResult.isSuccess) {
-                val localText = localResult.getOrThrow()
-                val localUnsure = uncertaintyRegex.containsMatchIn(localText)
-                if (!localUnsure || !autoResearch || !isOnline) {
-                    return Result.success(
-                        HybridReply(
-                            text = localText.replace("[SUCHE_NOETIG]", "").trim(),
-                            source = "local",
-                            sourceDetail = activeModel.displayName
-                        )
-                    )
-                }
+        if (activeModel == null && isAdult && useVolunteerServer) {
+            if (!isOnline || networkMode == NetworkMode.OFFLINE_ONLY) {
+                return Result.failure(IllegalStateException("Ohne eigenes Modell brauchst du Internet und den Modus „Hybrid“."))
             }
+            onStatus("Wartet auf einen freien Server…")
+            return volunteerServer.reply(persona.systemPrompt, history, prompt)
         }
-
-        // 3. Online research step (Wikipedia context + Gemini via Firebase AI Logic)
-        if (!isOnline) {
-            return if (activeModel != null) {
-                onStatus("Offline · Lokales Modell…")
-                localEngine.generateLocalReply(activeModel, persona, history, prompt).map { text ->
-                    HybridReply(
-                        text = text.replace("[SUCHE_NOETIG]", "").trim(),
-                        source = "local",
-                        sourceDetail = "${activeModel.displayName} (Fallback offline)"
-                    )
-                }
-            } else {
-                Result.failure(
-                    IllegalStateException(
-                        "Keine Internetverbindung verfügbar. Verbinde dich kurz für die Online-Recherche oder importiere im Tab „Modelle“ ein lokales Modell."
-                    )
-                )
-            }
-        }
-
-        return try {
-            val useWiki = forceOnlineResearch || shouldAutoResearch(prompt) || autoResearch
-            val snippets = if (useWiki) {
-                onStatus("Recherchiert online…")
-                wikipediaClient.searchGerman(prompt, limit = 2)
-            } else {
-                emptyList()
-            }
-
-            onStatus(if (snippets.isNotEmpty()) "Wertet Recherche aus…" else "Online · Gemini…")
-            val replyText = geminiEngine.streamReply(
-                persona = persona,
-                history = history,
-                userPrompt = prompt,
-                researchSnippets = snippets,
-                onDelta = onStreamDelta
+        if (activeModel == null) {
+            return Result.failure(
+                IllegalStateException("Es ist noch kein Modell geladen. Lade im Tab „Modelle“ zuerst eines herunter.")
             )
+        }
 
-            val source = if (snippets.isNotEmpty()) "wikipedia" else "online"
-            val detail = if (snippets.isNotEmpty()) {
-                "Gemini + Wikipedia (${snippets.joinToString(", ") { it.title }})"
+        onStatus("Denkt nach…")
+        val started = System.nanoTime()
+        var firstWords: Long? = null
+        val onText = { text: String ->
+            if (firstWords == null) firstWords = System.nanoTime()
+            onStreamDelta(text)
+        }
+        // Tells the user, and whoever helps them, why an answer was fast or slow.
+        fun modelDetail(): String {
+            val seconds = ((firstWords ?: System.nanoTime()) - started) / 1e9
+            val chip = if (localEngine.usesGpu) "Grafikchip" else "Hauptprozessor"
+            return "${"%.1f".format(Locale.GERMAN, seconds)} s · $chip · ${activeModel.displayName}"
+        }
+
+        val maySearch = isOnline && networkMode != NetworkMode.OFFLINE_ONLY && (autoResearch || forceOnlineResearch)
+        val checkFirst = maySearch && (forceOnlineResearch || ResearchDecision.isFactQuestion(prompt))
+        var query = if (checkFirst) localEngine.researchQuery(activeModel, history, prompt) else null
+        if (maySearch && !checkFirst) {
+            // One pass is enough for chatting: the model answers at once or asks to search.
+            val reply = localEngine.generateLocalReply(
+                activeModel, persona, history, prompt, mayAskToSearch = true, onStreamDelta = onText
+            ).getOrElse { return Result.failure(it) }
+            query = ResearchDecision.parseAnswer(reply, prompt)
+                ?: return Result.success(HybridReply(reply, "local", modelDetail()))
+        }
+        if (forceOnlineResearch && maySearch) {
+            query = query ?: prompt // The user already agreed with the "Online suchen" button.
+        } else if (query != null && !askForResearch(query)) {
+            query = null
+        }
+
+        val snippets = if (query != null) {
+            onStatus("Schaut im Internet nach…")
+            webResearch.research(query, forTeens = !isAdult)
+        } else {
+            emptyList()
+        }
+        val question = when {
+            snippets.isNotEmpty() -> ResearchDecision.promptWithResults(prompt, snippets)
+            query != null -> "$prompt\n(Du hast im Internet nachgeschaut, aber nichts gefunden. Sag das kurz dazu.)"
+            else -> prompt
+        }
+
+        onStatus("Antwortet…")
+        return localEngine.generateLocalReply(
+            activeModel, persona, history, question, precise = snippets.isNotEmpty(), onStreamDelta = onText
+        ).map { text ->
+            if (snippets.isEmpty()) {
+                HybridReply(text, "local", if (query == null) modelDetail() else activeModel.displayName)
             } else {
-                "Gemini (Firebase AI Logic)"
+                HybridReply(text, "web", snippets.map { hostOf(it.url) }.distinct().joinToString(", "))
             }
-            Result.success(HybridReply(text = replyText, source = source, sourceDetail = detail))
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(e)
         }
     }
+
+    private suspend fun askGemini(
+        prompt: String,
+        history: List<ChatMessageEntity>,
+        persona: ChatPersona,
+        useWiki: Boolean,
+        onStatus: (String) -> Unit,
+        onStreamDelta: (String) -> Unit
+    ): Result<HybridReply> = try {
+        val snippets = if (useWiki) {
+            onStatus("Recherchiert online…")
+            wikipediaClient.searchGerman(prompt, limit = 2)
+        } else {
+            emptyList()
+        }
+        onStatus(if (snippets.isNotEmpty()) "Wertet Recherche aus…" else "Online · Gemini…")
+        val replyText = geminiEngine.streamReply(
+            persona = persona,
+            history = history,
+            userPrompt = prompt,
+            researchSnippets = snippets,
+            onDelta = onStreamDelta
+        )
+        val detail = if (snippets.isNotEmpty()) {
+            "Gemini + Wikipedia (${snippets.joinToString(", ") { it.title }})"
+        } else {
+            "Gemini (Firebase AI Logic)"
+        }
+        Result.success(HybridReply(replyText, if (snippets.isNotEmpty()) "wikipedia" else "online", detail))
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    private fun hostOf(url: String): String =
+        url.substringAfter("://").substringBefore('/').removePrefix("www.")
 }
