@@ -92,7 +92,7 @@
     <string name="models_engine_loaded">Engine im RAM geladen</string>
     <string name="models_engine_idle">Wird bei Bedarf geladen</string>
     <string name="models_cloud_card_title">Nachschauen im Internet</string>
-    <string name="models_cloud_card_body">Dein Modell entscheidet selbst, wann es etwas nachschauen muss, und fragt dich vorher. Nur die Suchwörter gehen ins Internet: an Open-Meteo (Wetter), die Tagesschau (Nachrichten) und Wikipedia. Ist der Bereich für Erwachsene offen, sucht es im ganzen Internet über Scaff. Scaff hat keinen Jugendfilter und speichert Anfragen bis zu 12 Monate.</string>
+    <string name="models_cloud_card_body">Dein Modell entscheidet selbst, wann es etwas nachschauen muss, und fragt dich vorher. Nur die Suchwörter gehen ins Internet: an Open-Meteo (Wetter), die Tagesschau (Nachrichten), Wikipedia und die Suchmaschine Scaff. Scaff speichert Anfragen bis zu 12 Monate. Solange der Bereich für Erwachsene gesperrt ist, filtert Cloudflare Seiten ab 18 heraus. Kein Filter findet alles.</string>
 
     <!-- Settings Screen -->
     <string name="settings_title">Einstellungen</string>

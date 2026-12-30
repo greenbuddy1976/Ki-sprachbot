@@ -71,4 +71,15 @@ class ResearchTest {
       text
     )
   }
+
+  @Test
+  fun `adult websites are left out for teens`() {
+    fun answer(vararg ips: String) =
+      org.json.JSONObject("""{"Answer":[${ips.joinToString { """{"type":1,"data":"$it"}""" }}]}""")
+    assertTrue(TeenFilter.isAllowedAnswer(answer("185.15.59.224")))
+    assertFalse(TeenFilter.isAllowedAnswer(answer("0.0.0.0")))
+    assertFalse(TeenFilter.isAllowedAnswer(org.json.JSONObject("{}")))
+    assertTrue(TeenFilter.isOnBlockList("www.reddit.com"))
+    assertFalse(TeenFilter.isOnBlockList("netflix.com"))
+  }
 }

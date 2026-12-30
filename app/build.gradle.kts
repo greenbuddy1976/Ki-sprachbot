@@ -84,6 +84,8 @@ android {
     compose = true
     buildConfig = true
   }
+  // Compressed native libraries halve the APK, which is sent from phone to phone.
+  packaging { jniLibs { useLegacyPackaging = true } }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {
     includeInApk = false

@@ -68,7 +68,7 @@ class HybridChatEngine(
 
         val snippets = if (query != null) {
             onStatus("Schaut im Internet nach…")
-            webResearch.research(query, openSearch = isAdult)
+            webResearch.research(query, forTeens = !isAdult)
         } else {
             emptyList()
         }

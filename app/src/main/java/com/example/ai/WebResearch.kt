@@ -25,11 +25,14 @@ class WebResearch(
         .callTimeout(9, TimeUnit.SECONDS)
         .build()
 ) {
-    /** Without [openSearch] only weather, Tagesschau and Wikipedia are used. Empty if nothing was found or the services cannot be reached. */
-    suspend fun research(query: String, openSearch: Boolean): List<ResearchSnippet> = withContext(Dispatchers.IO) {
+    private val teenFilter = TeenFilter(client)
+    private val teenClient = client.newBuilder().dns(teenFilter).build()
+
+    /** With [forTeens] adult websites are left out. Empty if nothing was found or the services cannot be reached. */
+    suspend fun research(query: String, forTeens: Boolean): List<ResearchSnippet> = withContext(Dispatchers.IO) {
         weatherPlace(query)?.let { place -> attempt { weather(place) } }
             ?: (if (isGeneralNews(query)) attempt { headlines() } else null)
-            ?: (if (openSearch) attempt { searchWeb(query) } else null)
+            ?: attempt { searchWeb(query, forTeens) }
             ?: wikipedia.searchGerman(query, limit = 2)
     }
 
@@ -43,7 +46,7 @@ class WebResearch(
             null
         }
 
-    private suspend fun searchWeb(query: String): List<ResearchSnippet> = coroutineScope {
+    private suspend fun searchWeb(query: String, forTeens: Boolean): List<ResearchSnippet> = coroutineScope {
         val url = "https://search.scaff.dev/api/search".toHttpUrl().newBuilder()
             .addQueryParameter("q", query.take(200))
             .addQueryParameter("num", "8")
@@ -51,15 +54,18 @@ class WebResearch(
             .addQueryParameter("safe", "0")
             .build().toString()
         val results = JSONObject(get(url)).getJSONArray("results")
-        val hits = (0 until results.length()).map { results.getJSONObject(it) }
+        val found = (0 until results.length()).map { results.getJSONObject(it) }
             .map { ResearchSnippet(it.optString("title"), it.optString("snippet"), it.getString("url")) }
             .filter { isRelevant(query, it) }
             .sortedByDescending { matches(query, it) }
-            .take(MAX_PAGES)
+        val hits = found
+            .map { hit -> async { hit.takeIf { !forTeens || teenFilter.isAllowed(hit.url.toHttpUrl().host) } } }
+            .awaitAll().filterNotNull().take(MAX_PAGES)
+        val pageClient = if (forTeens) teenClient else client
         // A search hit has only one or two sentences, too little for an answer.
         hits.map { hit ->
             async {
-                val page = runCatching { relevantText(query, get(hit.url)) }.getOrDefault("")
+                val page = runCatching { relevantText(query, get(hit.url, pageClient)) }.getOrDefault("")
                 hit.copy(summary = "${hit.summary} $page".trim().take(MAX_PAGE_CHARS))
             }
         }.awaitAll().filter { it.summary.isNotBlank() }
@@ -97,7 +103,7 @@ class WebResearch(
         return listOf(ResearchSnippet("Wetter ${found.getString("name")}", describeWeather(forecast), "https://open-meteo.com"))
     }
 
-    private fun get(url: String): String {
+    private fun get(url: String, client: OkHttpClient = this.client): String {
         val request = Request.Builder().url(url).header("User-Agent", "StimmKI-Android/1.0").build()
         return client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")

@@ -40,7 +40,7 @@ Wichtige Dateien sind übersichtlich aufgeteilt:
 
 ### Bereich für Erwachsene
 
-Die App startet gesperrt: Alle können die normalen Modelle benutzen, nachgeschaut wird nur bei Wetter, Tagesschau und Wikipedia. Unzensierte Modelle, Modellsuche, Dateiimport, freie Websuche, Gesprächsstil „Offen“, Gemini und der Server öffnen sich erst mit einem Geheimcode. Wer ihn zuerst festlegt, dem gehört er; Eltern machen das also vor der Weitergabe oder geben die Junior-App weiter: Dort ist der Code schon eingebaut, und der Bereich schließt sich von selbst, wenn man die App neu startet oder länger als 2 Minuten verlässt. Im Projekt steht nur ein Hash, ein kurzer Code lässt sich daraus aber mit etwas Aufwand berechnen. Löschen der App-Daten entfernt die Sperre.
+Die App startet gesperrt: Alle können die normalen Modelle benutzen, und die Websuche lässt Seiten für Erwachsene weg (Familienfilter von Cloudflare und eine kleine Sperrliste; kein Filter findet alles). Unzensierte Modelle, Modellsuche, Dateiimport, ungefilterte Websuche, Gesprächsstil „Offen“, Gemini und der Server öffnen sich erst mit einem Geheimcode. Wer ihn zuerst festlegt, dem gehört er; Eltern machen das also vor der Weitergabe oder geben die Junior-App weiter: Dort ist der Code schon eingebaut, und der Bereich schließt sich von selbst, wenn man die App neu startet oder länger als 2 Minuten verlässt. Im Projekt steht nur ein Hash, ein kurzer Code lässt sich daraus aber mit etwas Aufwand berechnen. Löschen der App-Daten entfernt die Sperre.
 
 Ist ein Handy zu schwach für ein eigenes Modell, kann nach Zustimmung AI Horde antworten (kostenlos, ohne Anmeldung, langsam; Freiwillige könnten mitlesen).
 
