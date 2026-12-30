@@ -1,7 +1,7 @@
 package de.plauderki;
 oneway interface IKiRueckruf {
-  void geladen(long millis);
-  void zusammengefasst(String text);
+  /** "gemerkt" is the number of tokens restored from the last conversation. */
+  void geladen(long millis, int gemerkt);
   void bereit();
   void stueck(int nr, String text);
   void fertig(int nr);

@@ -1,0 +1,56 @@
+name: Plauder-KI bauen und testen
+on:
+  push:
+    branches: [ claude/neue-sprachchat-app ]
+    paths: [ 'plauderki/**', '.github/workflows/plauderki.yml' ]
+permissions: { contents: read }
+jobs:
+  bauen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { java-version: '21', distribution: temurin }
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/cache@v4
+        with: { path: plauderki/app/.cxx, key: "cxx-${{ hashFiles('plauderki/app/src/main/cpp/**', 'plauderki/app/build.gradle.kts') }}" }
+      - run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "platforms;android-37.0" "build-tools;36.0.0" "ndk;29.0.14206865" "cmake;3.31.6" >/dev/null
+      - working-directory: plauderki
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --console=plain
+      - run: |
+          cp plauderki/app/build/outputs/apk/debug/app-debug.apk PlauderKI.apk; ls -la PlauderKI.apk; sha256sum PlauderKI.apk; unzip -l PlauderKI.apk | grep "\.so"
+          $ANDROID_HOME/build-tools/36.0.0/apksigner verify --print-certs PlauderKI.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: PlauderKI, path: PlauderKI.apk, if-no-files-found: error }
+  testen:
+    needs: bauen
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: PlauderKI }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -qq; sudo apt-get install -y -qq pulseaudio pulseaudio-utils >/dev/null
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=laut; pactl load-module module-null-sink sink_name=mikro
+          pactl set-default-sink laut; pactl set-default-source mikro.monitor; pactl info | grep Default
+          pip install -q --break-system-packages sherpa-onnx==1.13.8 numpy || pip install -q sherpa-onnx==1.13.8 numpy
+          mkdir asr; for f in encoder.int8.onnx decoder.int8.onnx joiner.int8.onnx tokens.txt; do curl -sfL -o asr/$f https://huggingface.co/csukuangfj/sherpa-onnx-nemo-transducer-stt_de_fastconformer_hybrid_large_pc-int8/resolve/main/$f; done
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          ram-size: 8192M
+          heap-size: 512M
+          disk-size: 14G
+          cores: 4
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -allow-host-audio -no-boot-anim -no-snapshot
+          script: python3 plauderki/pruefung/durchlauf.py PlauderKI.apk plauderki/app/src/main/assets asr ergebnis
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: ergebnis, path: ergebnis }

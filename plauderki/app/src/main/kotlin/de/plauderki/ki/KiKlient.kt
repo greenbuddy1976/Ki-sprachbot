@@ -22,8 +22,7 @@ class KiFehler(message: String) : Exception(message)
 /** Talks to the model process. Every wait has a limit; past the limit the process is ended. */
 class KiKlient(private val context: Context) {
     private sealed interface Ereignis {
-        data class Geladen(val millis: Long) : Ereignis
-        data class Zusammengefasst(val text: String) : Ereignis
+        data class Geladen(val gemerkt: Int) : Ereignis
         data object Bereit : Ereignis
         data class Stueck(val nr: Int, val text: String) : Ereignis
         data class Fertig(val nr: Int) : Ereignis
@@ -39,8 +38,7 @@ class KiKlient(private val context: Context) {
     val laeuft: Boolean get() = ki?.asBinder()?.isBinderAlive == true
 
     private fun ruf(post: Channel<Ereignis>) = object : IKiRueckruf.Stub() {
-        override fun geladen(millis: Long) { post.trySend(Ereignis.Geladen(millis)) }
-        override fun zusammengefasst(text: String) { post.trySend(Ereignis.Zusammengefasst(text)) }
+        override fun geladen(millis: Long, gemerkt: Int) { post.trySend(Ereignis.Geladen(gemerkt)) }
         override fun bereit() { post.trySend(Ereignis.Bereit) }
         override fun stueck(nr: Int, text: String) { post.trySend(Ereignis.Stueck(nr, text)) }
         override fun fertig(nr: Int) { post.trySend(Ereignis.Fertig(nr)) }
@@ -67,44 +65,46 @@ class KiKlient(private val context: Context) {
         }
     }
 
-    /** Loads the model and prepares the conversation. Returns a summary of [alt], if there is one. */
-    suspend fun starte(modell: String, grafikchip: Boolean, anweisung: String, verlaufJson: String, alt: String): String? {
+    /** Loads the model. Returns how many tokens of the last conversation it still knows. */
+    suspend fun lade(modell: String): Int {
         val k = verbinde()
         leere()
-        k.laden(modell, grafikchip, ruf(post))
-        // Compiling for the graphics chip took up to 25 s on other phones.
-        warte(if (grafikchip) 90_000 else 60_000, "Das Laden der KI hat zu lange gedauert.") { it is Ereignis.Geladen }
-        return bereiteVor(anweisung, verlaufJson, alt)
+        k.laden(modell, ruf(post))
+        return (warte(90_000, "Das Laden der KI hat zu lange gedauert.") { it is Ereignis.Geladen } as Ereignis.Geladen).gemerkt
     }
 
-    suspend fun bereiteVor(anweisung: String, verlaufJson: String, alt: String): String? {
+    suspend fun liesVor(nachrichten: String) {
         val k = ki ?: throw KiFehler("Die KI läuft nicht.")
         leere()
-        k.gespraech(anweisung, verlaufJson, alt, ruf(post))
-        var kurz: String? = null
-        warte(90_000, "Das Vorbereiten des Gesprächs hat zu lange gedauert.") {
-            if (it is Ereignis.Zusammengefasst) kurz = it.text
-            it is Ereignis.Bereit
-        }
-        return kurz
+        k.vorlesen(nachrichten, ruf(post))
+        warte(120_000, "Das Vorbereiten des Gesprächs hat zu lange gedauert.") { it is Ereignis.Bereit }
     }
 
-    /** The answer, piece by piece. */
-    fun frage(text: String): Flow<String> = flow {
+    /** The answer, piece by piece. Ends the model's work when the collector stops early. */
+    fun frage(nachrichten: String, hoechstens: Int, hitze: Float): Flow<String> = flow {
         val k = ki ?: throw KiFehler("Die KI läuft nicht.")
         leere()
         val nr = ++nummer
-        k.fragen(nr, text, ruf(post))
+        k.fragen(nr, nachrichten, hoechstens, hitze, ruf(post))
         var grenze = ERSTES_WORT_MS
-        while (true) {
-            val e = naechstes(grenze, "Die KI hat nicht rechtzeitig geantwortet.")
-            when {
-                e is Ereignis.Stueck && e.nr == nr -> { emit(e.text); grenze = NAECHSTES_WORT_MS }
-                e is Ereignis.Fertig && e.nr == nr -> return@flow
-                e is Ereignis.Fehler && e.nr == nr -> throw KiFehler("Die KI meldet einen Fehler.").also { Protokoll.schreib("Antwortfehler ${e.text}") }
-                e is Ereignis.Tot -> { trenne(); throw KiFehler("Die KI ist abgestürzt.") }
+        var zuEnde = false
+        try {
+            while (true) {
+                val e = naechstes(grenze, "Die KI hat nicht rechtzeitig geantwortet.")
+                when {
+                    e is Ereignis.Stueck && e.nr == nr -> { emit(e.text); grenze = NAECHSTES_WORT_MS }
+                    e is Ereignis.Fertig && e.nr == nr -> { zuEnde = true; return@flow }
+                    e is Ereignis.Fehler && e.nr == nr -> { zuEnde = true; throw KiFehler("Die KI meldet: ${e.text}") }
+                    e is Ereignis.Tot -> { zuEnde = true; trenne(); throw KiFehler("Die KI ist abgestürzt. Vielleicht ist das Modell zu groß für dieses Gerät.") }
+                }
             }
+        } finally {
+            if (!zuEnde) brichAb()
         }
+    }
+
+    fun sichere() {
+        runCatching { ki?.sichern() }
     }
 
     fun brichAb() {
@@ -118,12 +118,12 @@ class KiKlient(private val context: Context) {
         }
     }
 
-    private suspend fun warte(ms: Long, meldung: String, passt: (Ereignis) -> Boolean) {
+    private suspend fun warte(ms: Long, meldung: String, passt: (Ereignis) -> Boolean): Ereignis {
         while (true) {
             val e = naechstes(ms, meldung)
-            if (e is Ereignis.Tot) { trenne(); throw KiFehler("Die KI ist beim Laden abgestürzt.") }
-            if (e is Ereignis.Fehler) throw KiFehler("Die KI konnte nicht laden.").also { Protokoll.schreib("Ladefehler ${e.text}") }
-            if (passt(e)) return
+            if (e is Ereignis.Tot) { trenne(); throw KiFehler("Die KI ist beim Laden abgestürzt. Vielleicht ist das Modell zu groß für dieses Gerät.") }
+            if (e is Ereignis.Fehler) throw KiFehler(e.text)
+            if (passt(e)) return e
         }
     }
 
@@ -150,7 +150,7 @@ class KiKlient(private val context: Context) {
     }
 
     private companion object {
-        const val ERSTES_WORT_MS = 45_000L
+        const val ERSTES_WORT_MS = 60_000L
         const val NAECHSTES_WORT_MS = 20_000L
     }
 }
