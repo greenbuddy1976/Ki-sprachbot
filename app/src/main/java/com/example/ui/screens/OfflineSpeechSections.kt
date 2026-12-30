@@ -154,7 +154,7 @@ fun LazyListScope.offlineSpeechSections(state: StimmKiUiState, actions: OfflineS
 @Composable
 internal fun SectionHeader(title: String, hint: String) {
     Column(modifier = Modifier.padding(top = 8.dp)) {
-        Text(title, style = BigTitle, modifier = Modifier.semantics { heading() })
+        Text(title, style = BigTitle, color = MaterialTheme.colorScheme.primary, modifier = Modifier.semantics { heading() })
         Spacer(Modifier.height(4.dp))
         Text(hint, style = BigText)
     }
@@ -201,7 +201,7 @@ internal fun ModelCard(
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column {
-                Text(title, style = BigTitle)
+                Text(title, style = BigTitle, color = MaterialTheme.colorScheme.primary)
                 Text(description, style = BigText)
             }
             if (warning != null && !isInstalled) {
@@ -240,7 +240,7 @@ internal fun ModelCard(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(R.string.offline_delete_question, title), style = BigTitle) },
+            title = { Text(stringResource(R.string.offline_delete_question, title), style = BigTitle, color = MaterialTheme.colorScheme.primary) },
             text = { Text(stringResource(R.string.offline_delete_hint), style = BigText) },
             confirmButton = {
                 BigButton(

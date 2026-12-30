@@ -171,8 +171,7 @@ fun VoicesScreen(
                             )
                             Text(
                                 text = activeLabel,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
+                                style = MaterialTheme.typography.titleMedium
                             )
                         }
                     }

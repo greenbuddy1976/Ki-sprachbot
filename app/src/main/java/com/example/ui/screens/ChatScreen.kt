@@ -187,7 +187,7 @@ fun ChatScreen(
                     .width(276.dp)
                     .fillMaxHeight(),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                tonalElevation = 1.dp
+                tonalElevation = 0.dp
             ) {
                 SessionHistoryPane(
                     sessions = state.sessions,
@@ -458,7 +458,7 @@ fun ChatScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                tonalElevation = 2.dp
+                tonalElevation = 0.dp
             ) {
                 Box(
                     modifier = Modifier
@@ -677,8 +677,7 @@ private fun WelcomeContent(
                 ) {
                     Text(
                         text = stringResource(R.string.chat_welcome_title),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        style = MaterialTheme.typography.headlineMedium
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(

@@ -169,8 +169,7 @@ fun ModelsScreen(
                                 } else {
                                     stringResource(R.string.models_engine_idle)
                                 },
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
+                                style = MaterialTheme.typography.titleMedium
                             )
                         }
                         if (state.loadedEngineModelId != null) {

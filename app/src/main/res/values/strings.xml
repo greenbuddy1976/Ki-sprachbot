@@ -108,7 +108,7 @@
     <string name="settings_auto_research_desc">Bei aktuellen Fragen oder Unsicherheit automatisch kurz online nachschlagen und danach offline weitermachen.</string>
     <string name="settings_appearance_section">Darstellung</string>
     <string name="settings_theme_system">System</string>
-    <string name="settings_theme_dark">Dunkel</string>
+    <string name="settings_theme_dark">Schwarz</string>
     <string name="settings_theme_light">Hell</string>
     <string name="settings_data_section">Daten &amp; Datenschutz</string>
     <string name="settings_clear_chats">Alle lokalen Chats löschen</string>
