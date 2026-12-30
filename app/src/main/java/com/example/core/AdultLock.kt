@@ -2,6 +2,7 @@ package com.example.core
 
 import android.content.Context
 import android.util.Base64
+import com.example.BuildConfig
 import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.SecretKeyFactory
@@ -9,14 +10,30 @@ import javax.crypto.spec.PBEKeySpec
 
 /**
  * Keeps everything uncensored behind a secret code. The app starts locked; whoever sets the code
- * first owns it, so parents have to do that before they hand over the phone.
+ * first owns it, so parents have to do that before they hand over the phone, or use the junior app,
+ * which comes with a [Preset] code and closes itself again.
  */
-class AdultLock(context: Context, private val now: () -> Long = System::currentTimeMillis) {
+class AdultLock(
+    context: Context,
+    private val preset: Preset? = Preset.ofThisApp(),
+    private val now: () -> Long = System::currentTimeMillis
+) {
     enum class Result { UNLOCKED, WRONG, TOO_SHORT, WAIT }
+
+    /** A code that was chosen when the app was built; both values are Base64. */
+    data class Preset(val salt: String, val hash: String) {
+        companion object {
+            fun ofThisApp(): Preset? = Preset(BuildConfig.PRESET_CODE_SALT, BuildConfig.PRESET_CODE_HASH)
+                .takeIf { it.hash.isNotEmpty() }
+        }
+    }
+
+    /** On a child's phone the area must not stay open after a parent used it. */
+    val closesItself: Boolean get() = preset != null
 
     private val prefs = context.applicationContext.getSharedPreferences("adult_lock", Context.MODE_PRIVATE)
 
-    val hasCode: Boolean get() = prefs.contains(KEY_HASH)
+    val hasCode: Boolean get() = preset != null || prefs.contains(KEY_HASH)
     val isUnlocked: Boolean get() = hasCode && prefs.getBoolean(KEY_UNLOCKED, false)
 
     /** Sets the code if there is none yet, otherwise checks it. */
@@ -30,8 +47,8 @@ class AdultLock(context: Context, private val now: () -> Long = System::currentT
         }
         // A clock that was set back must not lock the owner out for longer than the normal pause.
         if (prefs.getLong(KEY_WAIT_UNTIL, 0) - now() in 1..WAIT_MILLIS) return Result.WAIT
-        val salt = Base64.decode(prefs.getString(KEY_SALT, ""), Base64.NO_WRAP)
-        val expected = Base64.decode(prefs.getString(KEY_HASH, ""), Base64.NO_WRAP)
+        val salt = Base64.decode(preset?.salt ?: prefs.getString(KEY_SALT, ""), Base64.NO_WRAP)
+        val expected = Base64.decode(preset?.hash ?: prefs.getString(KEY_HASH, ""), Base64.NO_WRAP)
         if (MessageDigest.isEqual(hash(code, salt), expected)) {
             prefs.edit().putBoolean(KEY_UNLOCKED, true).remove(KEY_FAILURES).remove(KEY_WAIT_UNTIL).commit()
             return Result.UNLOCKED

@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.ThemeMode
@@ -32,6 +33,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             val viewModel: StimmKiViewModel = viewModel()
             val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+            LifecycleStartEffect(viewModel) {
+                viewModel.onAppReturned()
+                onStopOrDispose { viewModel.onAppLeft() }
+            }
 
             val darkTheme = when (state.themeMode) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()

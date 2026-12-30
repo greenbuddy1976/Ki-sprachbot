@@ -12,7 +12,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class AdultLockTest {
   private var time = 1_000_000L
-  private fun lock() = AdultLock(ApplicationProvider.getApplicationContext()) { time }
+  private fun lock(preset: AdultLock.Preset? = null) = AdultLock(ApplicationProvider.getApplicationContext(), preset) { time }
 
   @Test
   fun `the first code counts and survives a restart`() {
@@ -26,6 +26,18 @@ class AdultLockTest {
     assertEquals(Result.WRONG, lock().unlock("1234"))
     assertFalse(lock().isUnlocked)
     assertEquals(Result.UNLOCKED, lock().unlock("4711"))
+  }
+
+  @Test
+  fun `a preset code cannot be replaced`() {
+    // "2468" with the salt "salt"
+    val preset = AdultLock.Preset("c2FsdA==", "pKSwbdYNIJNCkh1cdWzu2q9OvHo=")
+    assertTrue(lock(preset).hasCode)
+    assertTrue(lock(preset).closesItself)
+    assertEquals(Result.WRONG, lock(preset).unlock("1111"))
+    assertFalse(lock(preset).isUnlocked)
+    assertEquals(Result.UNLOCKED, lock(preset).unlock("2468"))
+    assertTrue(lock(preset).isUnlocked)
   }
 
   @Test

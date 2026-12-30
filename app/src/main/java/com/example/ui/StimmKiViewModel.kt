@@ -1,5 +1,7 @@
 package com.example.ui
 
+import kotlinx.coroutines.flow.first
+import android.os.SystemClock
 import android.app.Application
 import android.net.Uri
 import android.util.Log
@@ -344,6 +346,8 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
     )
 
     init {
+        if (adultLock.closesItself) adultLock.lock()
+        _access.value = currentAccess()
         if (!adultLock.isUnlocked) viewModelScope.launch { leaveAdultArea() }
         viewModelScope.launch {
             sessionsFlow.collect { list ->
@@ -1010,6 +1014,19 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
         showTransientBanner("Bereich für Erwachsene ist zu")
     }
 
+    private var leftAppAt: Long? = null
+
+    fun onAppLeft() {
+        leftAppAt = SystemClock.elapsedRealtime()
+    }
+
+    /** Short trips to other apps, such as the file picker, keep the area open. */
+    fun onAppReturned() {
+        val away = SystemClock.elapsedRealtime() - (leftAppAt ?: return)
+        leftAppAt = null
+        if (adultLock.closesItself && adultLock.isUnlocked && away >= CLOSE_AFTER_MILLIS) lockAdultArea()
+    }
+
     /** Stops everything that is only allowed in the unlocked area. */
     private suspend fun leaveAdultArea() {
         hubSearchJob?.cancel()
@@ -1018,8 +1035,10 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
         val model = _activeModelId.value?.let { repository.getModelById(it) } ?: return
         if (!isAllowed(model)) {
             generationJob?.cancel()
-            _activeModelId.value = null
-            prefs.activeModelId = null
+            // Go back to a normal model if there is one, so that the app keeps working.
+            val normal = repository.localModels.first().firstOrNull(::isAllowed)
+            _activeModelId.value = normal?.id
+            prefs.activeModelId = normal?.id
             localEngine.unload()
         }
     }
@@ -1201,6 +1220,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
     )
 
     companion object {
+        private const val CLOSE_AFTER_MILLIS = 2 * 60_000L
         private const val RESEARCH_QUESTION = "Dazu müsste ich im Internet nachschauen. Soll ich?"
         private const val RESEARCH_STARTED = "Moment, ich schaue nach."
         private const val TAG = "StimmKiViewModel"

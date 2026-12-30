@@ -25,6 +25,24 @@ android {
     ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
   }
 
+  // The junior app comes with a secret code, so parents can send it without touching the phone first.
+  // Only a hash is stored here, but a short code can be recovered from it with some effort.
+  // Its own applicationId lets both apps be installed side by side.
+  flavorDimensions += "audience"
+  productFlavors {
+    create("erwachsene") {
+      dimension = "audience"
+      buildConfigField("String", "PRESET_CODE_SALT", "\"\"")
+      buildConfigField("String", "PRESET_CODE_HASH", "\"\"")
+    }
+    create("junior") {
+      dimension = "audience"
+      applicationIdSuffix = ".junior"
+      buildConfigField("String", "PRESET_CODE_SALT", "\"JPcEtxul0s47Rye2gTWs9g==\"")
+      buildConfigField("String", "PRESET_CODE_HASH", "\"FdjTQnlsuySaiNGAdaz0bxgMHiQ=\"")
+    }
+  }
+
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
   // and updating Android apps in AI Studio.
   signingConfigs {

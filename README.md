@@ -17,7 +17,7 @@ Offene Android-Sprach-Chat-App (Kotlin & Jetpack Compose), optimiert für **Sams
 ## Fertige APK herunterladen (ohne PC & ohne Android Studio)
 1. Oben im Repository auf **`Actions`** tippen.
 2. Den neuesten grünen Eintrag **`Build StimmKI APK`** öffnen.
-3. Unten unter **`Artifacts`** auf **`StimmKI-APK`** tippen, ZIP entpacken und **`app-debug.apk`** installieren.
+3. Unten unter **`Artifacts`** auf **`StimmKI-Erwachsene`** oder **`StimmKI-Junior`** tippen, ZIP entpacken und die APK installieren. In der Junior-App ist der Geheimcode schon eingebaut.
 
 *(Hinweis: Für Gemini-Online-Funktionen in einer selbst gebauten APK wird eine eigene `google-services.json` aus deinem Firebase-Projekt mit aktiviertem Firebase AI Logic und App Check benötigt. Lokale Modelle, Verlauf und Offline-Stimmen funktionieren unabhängig davon.)*
 
@@ -40,7 +40,7 @@ Wichtige Dateien sind übersichtlich aufgeteilt:
 
 ### Bereich für Erwachsene
 
-Die App startet gesperrt: Alle können die normalen Modelle benutzen, nachgeschaut wird nur bei Wetter, Tagesschau und Wikipedia. Unzensierte Modelle, Modellsuche, Dateiimport, freie Websuche, Gesprächsstil „Offen“, Gemini und der Server öffnen sich erst mit einem Geheimcode. Wer ihn zuerst festlegt, dem gehört er; Eltern machen das also vor der Weitergabe. Löschen der App-Daten entfernt die Sperre.
+Die App startet gesperrt: Alle können die normalen Modelle benutzen, nachgeschaut wird nur bei Wetter, Tagesschau und Wikipedia. Unzensierte Modelle, Modellsuche, Dateiimport, freie Websuche, Gesprächsstil „Offen“, Gemini und der Server öffnen sich erst mit einem Geheimcode. Wer ihn zuerst festlegt, dem gehört er; Eltern machen das also vor der Weitergabe oder geben die Junior-App weiter: Dort ist der Code schon eingebaut, und der Bereich schließt sich von selbst, wenn man die App neu startet oder länger als 2 Minuten verlässt. Im Projekt steht nur ein Hash, ein kurzer Code lässt sich daraus aber mit etwas Aufwand berechnen. Löschen der App-Daten entfernt die Sperre.
 
 Ist ein Handy zu schwach für ein eigenes Modell, kann nach Zustimmung AI Horde antworten (kostenlos, ohne Anmeldung, langsam; Freiwillige könnten mitlesen).
 
