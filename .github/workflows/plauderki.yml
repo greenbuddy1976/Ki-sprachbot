@@ -33,13 +33,7 @@ jobs:
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
-          sudo apt-get update -qq; sudo apt-get install -y -qq pulseaudio pulseaudio-utils >/dev/null
-          # An open socket, because the emulator could not reach the default one.
-          pulseaudio --daemonize --exit-idle-time=-1 -n -L "module-native-protocol-unix auth-anonymous=1 socket=/tmp/pulse.sock"
-          export PULSE_SERVER=unix:/tmp/pulse.sock; echo "PULSE_SERVER=$PULSE_SERVER" >> $GITHUB_ENV; echo "QEMU_AUDIO_DRV=pa" >> $GITHUB_ENV; sleep 2
-          pactl load-module module-null-sink sink_name=laut; pactl load-module module-null-sink sink_name=mikro
-          pactl set-default-sink laut; pactl set-default-source mikro.monitor; pactl info | grep Default
-          pip install -q --break-system-packages sherpa-onnx==1.13.8 numpy || pip install -q sherpa-onnx==1.13.8 numpy
+          pip install -q --break-system-packages sherpa-onnx==1.13.8 numpy grpcio grpcio-tools || pip install -q sherpa-onnx==1.13.8 numpy grpcio grpcio-tools
           mkdir asr; for f in encoder.int8.onnx decoder.int8.onnx joiner.int8.onnx tokens.txt; do curl -sfL -o asr/$f https://huggingface.co/csukuangfj/sherpa-onnx-nemo-transducer-stt_de_fastconformer_hybrid_large_pc-int8/resolve/main/$f; done
       - uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -51,8 +45,10 @@ jobs:
           disk-size: 14G
           cores: 4
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -allow-host-audio -no-boot-anim -no-snapshot
-          script: python3 plauderki/pruefung/durchlauf.py PlauderKI.apk plauderki/app/src/main/assets asr ergebnis
+          emulator-options: -no-window -gpu swiftshader_indirect -grpc 8554 -no-boot-anim -no-snapshot
+          script: |
+            python3 -m grpc_tools.protoc -I$ANDROID_HOME/emulator/lib --python_out=. --grpc_python_out=. emulator_controller.proto
+            PYTHONPATH=. python3 plauderki/pruefung/durchlauf.py PlauderKI.apk plauderki/app/src/main/assets asr ergebnis
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: ergebnis, path: ergebnis }

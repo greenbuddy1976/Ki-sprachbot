@@ -1,8 +1,9 @@
 """Uses the finished APK in the emulator like a person would: taps, speaks into the microphone and
-listens to the loudspeaker. The microphone and loudspeaker are PulseAudio devices of the host.
+listens to the loudspeaker. The emulator passes both on through its gRPC port 8554.
 Steps that fail are collected; the exit code says whether everything worked."""
-import re, subprocess, sys, time, wave, os
-import numpy as np, sherpa_onnx
+import re, subprocess, sys, threading, time, wave, os
+import grpc, numpy as np, sherpa_onnx
+import emulator_controller_pb2 as pb, emulator_controller_pb2_grpc as pbg
 
 APK, ASSETS, ASR, AUS = sys.argv[1:5]
 PAKET = "de.plauderki.app"
@@ -56,31 +57,51 @@ asr = sherpa_onnx.OfflineRecognizer.from_transducer(encoder=f"{ASR}/encoder.int8
 def schreib(pfad, x, rate):
     with wave.open(pfad, "wb") as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate); w.writeframes((np.clip(x, -1, 1) * 32767).astype("<i2").tobytes())
+emulator = pbg.EmulatorControllerStub(grpc.insecure_channel("localhost:8554"))
+FORMAT = pb.AudioFormat(samplingRate=16000, channels=pb.AudioFormat.Mono, format=pb.AudioFormat.AUD_FMT_S16)
+
 def sprich(text):
     a = tts.generate(text, sid=1)
-    schreib("/tmp/s.wav", np.array(a.samples), a.sample_rate)
-    sag(f"Ich sage: {text}"); subprocess.run(["paplay", "--device=mikro", "/tmp/s.wav"], timeout=60)
+    x = np.array(a.samples); n = int(len(x) * 16000 / a.sample_rate)
+    x = np.interp(np.arange(n) * a.sample_rate / 16000, np.arange(len(x)), x)
+    x = np.concatenate([np.zeros(3200), x / max(0.01, np.abs(x).max()) * 0.6, np.zeros(8000)])
+    ton = (x * 32767).astype("<i2").tobytes()
+    def pakete():
+        for i in range(0, len(ton), 640):  # 20 ms each
+            yield pb.AudioPacket(format=FORMAT, audio=ton[i:i + 640])
+    sag(f"Ich sage: {text}")
+    try: emulator.injectAudio(pakete(), timeout=len(x) / 16000 + 20)
+    except grpc.RpcError as e: sag("Mikrofon:", e.code(), e.details())
 class Lauscher:
     def __enter__(self):
-        self.f = open("/tmp/h.raw", "wb")
-        self.p = subprocess.Popen(["parec", "--device=laut.monitor", "--format=s16le", "--rate=16000", "--channels=1"], stdout=self.f); return self
-    def __exit__(self, *_): self.p.terminate(); self.p.wait(); self.f.close()
+        self.stuecke = []; self.strom = emulator.streamAudio(FORMAT)
+        def lies():
+            try:
+                for p in self.strom: self.stuecke.append(p.audio)
+            except grpc.RpcError as e:
+                if e.code() != grpc.StatusCode.CANCELLED: sag("Lautsprecher:", e.code(), e.details())
+        self.faden = threading.Thread(target=lies, daemon=True); self.faden.start(); return self
+    def __exit__(self, *_): time.sleep(0.5); self.strom.cancel(); self.faden.join(5)
     def text(self):
-        x = np.fromfile("/tmp/h.raw", dtype="<i2").astype("float32") / 32768
+        x = np.frombuffer(b"".join(self.stuecke), dtype="<i2").astype("float32") / 32768
         schreib(f"{AUS}/gehoert-{int(time.time()-T0)}.wav", x, 16000)
         s = asr.create_stream(); s.accept_waveform(16000, x); asr.decode_stream(s)
         return s.result.text, float(np.abs(x).max() if len(x) else 0)
 
-print(sh("pactl", "info"), sh("pactl", "list", "short", "source-outputs"), sh("pactl", "list", "short", "sink-inputs"))
 # ---- first start ----
 adb("logcat", "-G", "8M"); adb("shell", "wm", "size", "1848x2960"); adb("shell", "wm", "density", "340")
 adb("shell", "settings", "put", "global", "window_animation_scale", "0")
 r = subprocess.run(["adb", "install", "-g", APK], capture_output=True, text=True, timeout=300)
 if not pruefe("Success" in r.stdout, f"Installation {r.stdout[-200:]} {r.stderr[-200:]}"): sys.exit(1)
 adb("shell", "pm", "revoke", PAKET, "android.permission.RECORD_AUDIO")
-adb("emu", "avd", "hostmicon"); adb("shell", "cmd", "media_session", "volume", "--stream", "3", "--set", "12")
+adb("shell", "cmd", "media_session", "volume", "--stream", "3", "--set", "12")
 adb("shell", "am", "start", "-W", "-n", f"{PAKET}/de.plauderki.MainActivity"); p = 0
 _, p = warte("PHASE BRAUCHT_MODELL", p, 60, "Erster Start"); time.sleep(2); bild("erster-start")
+
+# ---- the voice works before any download ----
+tippe("Stimmen")
+with Lauscher() as l: tippe("Klara, weiblich"); time.sleep(10)
+t, laut = l.text(); pruefe("schön" in t.lower(), f"Hörprobe (Pegel {laut:.2f}): {t}"); tippe("Chat"); time.sleep(1)
 
 # ---- download, with a broken connection in between ----
 tippe("Laden (2,6 GB)"); time.sleep(3)
@@ -100,13 +121,13 @@ def runde(satz, ab, zeige=None):
     _, ab = warte("PHASE HOERT", ab, 90, "Hört zu"); time.sleep(0.6)
     with Lauscher() as l:
         sprich(satz)
-        _, ab = warte("PHASE VERSTEHT", ab, 15, "Pause erkannt")
+        _, ab = warte("PHASE (VERSTEHT|STEHT)", ab, 15, "Pause erkannt")
         _, ab = warte("Verstanden in", ab, 30, "Sprache verstanden")
         if zeige: time.sleep(1); bild(zeige + "-denkt")
         _, ab = warte("PHASE SPRICHT", ab, 90, "Spricht")
         if zeige: time.sleep(1); bild(zeige + "-spricht")
         z, ab = warte("ANTWORT|PHASE STEHT", ab, 180, "Antwort fertig")
-        text, laut = l.text()
+    text, laut = l.text()
     pruefe(z and "ANTWORT" in z, "Antwort vollständig"); pruefe(laut > 0.02 and len(text) > 5, f"Lautsprecher (Pegel {laut:.2f}): {text}")
     return text, ab
 t, p = runde("Hallo, ich heiße Max und mein Hund heißt Bello. Wie geht es dir heute?", p, "runde1"); bild("runde1-fertig")
@@ -118,7 +139,8 @@ t, p = runde("Du bist jetzt eine freche Piratin auf hoher See.", p, "rolle"); bi
 _, p = warte("PHASE HOERT", p, 60, "Hört wieder zu"); time.sleep(0.6); sprich("Erzähl mir bitte eine lange Geschichte vom Meer.")
 _, p = warte("PHASE SPRICHT", p, 120, "Spricht"); time.sleep(2)
 adb("shell", "input", "tap", *map(str, mitte)); _, p = warte("PHASE BEREIT", p, 3, "Stopp wirkt sofort"); time.sleep(1)
-with Lauscher() as l: time.sleep(4); laut = l.text()[1]
+with Lauscher() as l: time.sleep(4)
+laut = l.text()[1]
 pruefe(laut < 0.02, f"Nach Stopp ist Ruhe (Pegel {laut:.3f})"); bild("gestoppt")
 
 # ---- the model process dies while thinking ----
@@ -135,7 +157,8 @@ adb("shell", "am", "start", "-W", "-n", f"{PAKET}/de.plauderki.MainActivity")
 _, p = warte("ALLES BEREIT", p, 240, "Zweiter Start"); time.sleep(2); bild("zweiter-start")
 for name in ("Stimmen", "Modelle", "Optionen", "Chat"): tippe(name); time.sleep(1.5); bild(name.lower())
 tippe("Stimmen"); 
-with Lauscher() as l: tippe("Klara, weiblich"); time.sleep(8); t, laut = l.text()
+with Lauscher() as l: tippe("Klara, weiblich"); time.sleep(8)
+t, laut = l.text()
 pruefe("schön" in t.lower(), f"Hörprobe: {t}")
 adb("shell", "svc", "wifi", "enable"); adb("shell", "svc", "data", "enable"); time.sleep(8)
 tippe("Modelle"); time.sleep(1); tippe("Unzensierte", wische=True); time.sleep(6); bild("suche")
