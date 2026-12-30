@@ -59,6 +59,7 @@ import com.example.core.VoiceEngineMode
 import com.example.ui.StimmKiUiState
 import com.example.voice.DeviceVoiceInfo
 import com.example.voice.GeminiVoicePreset
+import com.example.voice.OfflineSpeechCatalog
 import com.example.voice.VoiceCatalog
 
 @Composable
@@ -68,6 +69,7 @@ fun VoicesScreen(
     onPreviewGeminiVoice: (GeminiVoicePreset) -> Unit,
     onSelectSystemVoice: (String?) -> Unit,
     onPreviewSystemVoice: (String?) -> Unit,
+    offlineSpeechActions: OfflineSpeechActions,
     onRefreshDeviceVoices: () -> Unit,
     onDismissVoiceError: () -> Unit,
     modifier: Modifier = Modifier
@@ -79,6 +81,10 @@ fun VoicesScreen(
             val preset = VoiceCatalog.findGeminiVoice(state.selectedGeminiVoiceName)
             stringResource(R.string.voices_active_gemini, preset.displayName)
         }
+        state.voiceEngineMode == VoiceEngineMode.PIPER -> stringResource(
+            R.string.voices_active_system,
+            OfflineSpeechCatalog.voice(state.selectedPiperVoiceId)?.displayName.orEmpty()
+        )
         state.selectedSystemVoiceName != null -> {
             val info = state.availableGermanVoices.firstOrNull { it.name == state.selectedSystemVoiceName }
             stringResource(
@@ -206,6 +212,8 @@ fun VoicesScreen(
                     }
                 }
             }
+
+            offlineSpeechSections(state, offlineSpeechActions)
 
             // Gemini Neural Voices Section
             item {

@@ -81,7 +81,7 @@ fun ModelsScreen(
     }
 
     val previewPainter = if (LocalInspectionMode.current) {
-        painterResource(R.drawable.img_local_model_art_1798619545527)
+        painterResource(R.drawable.img_local_model_art)
     } else {
         null
     }
@@ -129,7 +129,7 @@ fun ModelsScreen(
                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.large)
                 ) {
                     AsyncImage(
-                        model = R.drawable.img_local_model_art_1798619545527,
+                        model = R.drawable.img_local_model_art,
                         contentDescription = "Lokaler KI-Speicher",
                         placeholder = previewPainter,
                         error = previewPainter,

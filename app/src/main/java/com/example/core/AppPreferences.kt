@@ -2,6 +2,7 @@ package com.example.core
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.voice.OfflineSpeechCatalog
 
 enum class NetworkMode {
     HYBRID,
@@ -17,7 +18,8 @@ enum class ThemeMode {
 
 enum class VoiceEngineMode {
     GEMINI_TTS,
-    SYSTEM
+    SYSTEM,
+    PIPER
 }
 
 enum class ChatPersona(
@@ -125,6 +127,15 @@ class AppPreferences(context: Context) {
             else prefs.edit().putString(KEY_SYSTEM_VOICE, value).apply()
         }
 
+    var selectedPiperVoiceId: String
+        get() = prefs.getString(KEY_PIPER_VOICE, null) ?: OfflineSpeechCatalog.DEFAULT_VOICE_ID
+        set(value) = prefs.edit().putString(KEY_PIPER_VOICE, value).apply()
+
+    /** Whisper model for offline speech recognition, or null for the Android recognizer. */
+    var selectedWhisperModelId: String?
+        get() = prefs.getString(KEY_WHISPER_MODEL, null)
+        set(value) = prefs.edit().putString(KEY_WHISPER_MODEL, value).apply()
+
     var largeTextMode: Boolean
         get() = prefs.getBoolean(KEY_LARGE_TEXT, false)
         set(value) = prefs.edit().putBoolean(KEY_LARGE_TEXT, value).apply()
@@ -141,6 +152,8 @@ class AppPreferences(context: Context) {
         private const val KEY_VOICE_ENGINE_MODE = "voice_engine_mode"
         private const val KEY_GEMINI_VOICE = "selected_gemini_voice"
         private const val KEY_SYSTEM_VOICE = "selected_system_voice"
+        private const val KEY_PIPER_VOICE = "selected_piper_voice"
+        private const val KEY_WHISPER_MODEL = "selected_whisper_model"
         private const val KEY_LARGE_TEXT = "large_text_mode"
     }
 }

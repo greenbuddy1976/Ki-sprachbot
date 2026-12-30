@@ -624,7 +624,7 @@ private fun WelcomeContent(
     modifier: Modifier = Modifier
 ) {
     val previewPainter = if (LocalInspectionMode.current) {
-        painterResource(R.drawable.img_assistant_hero_1798619545588)
+        painterResource(R.drawable.img_assistant_hero)
     } else {
         null
     }
@@ -650,7 +650,7 @@ private fun WelcomeContent(
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.large)
             ) {
                 AsyncImage(
-                    model = R.drawable.img_assistant_hero_1798619545588,
+                    model = R.drawable.img_assistant_hero,
                     contentDescription = "StimmKI Studio Atmosphäre",
                     placeholder = previewPainter,
                     error = previewPainter,

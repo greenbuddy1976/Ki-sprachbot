@@ -162,4 +162,20 @@
     <!-- Accessibility -->
     <string name="settings_large_text">Große Schrift (Sehhilfe)</string>
     <string name="settings_large_text_desc">Vergrößert alle Texte in der App deutlich für besseres Lesen bei Sehschwäche.</string>
+    <!-- Offline Piper voices and Whisper speech recognition -->
+    <string name="offline_voices_title">Weibliche Stimmen ohne Internet</string>
+    <string name="offline_voices_hint">Einmal herunterladen, danach liest dir die Stimme alles ohne Internet vor.</string>
+    <string name="offline_download">Herunterladen (%1$d MB)</string>
+    <string name="offline_use">Benutzen</string>
+    <string name="offline_active">Wird benutzt</string>
+    <string name="offline_delete">Löschen</string>
+    <string name="offline_delete_question">„%1$s“ löschen?</string>
+    <string name="offline_delete_hint">Du kannst es später wieder herunterladen.</string>
+    <string name="offline_unpacking">Wird entpackt …</string>
+    <string name="offline_progress">%1$d %% geladen (%2$d von %3$d MB)</string>
+    <string name="offline_keep_open">Bitte lass die App so lange offen.</string>
+    <string name="whisper_title">Dich besser verstehen</string>
+    <string name="whisper_hint">Whisper schreibt ohne Internet mit, was du sagst. Sprich einfach los, nach einer kurzen Pause geht es von selbst weiter. Bairisch klappt nur teilweise.</string>
+    <string name="whisper_use_android">Zurück zur Android-Erkennung</string>
+    <string name="whisper_low_memory">Achtung: Dein Gerät hat %1$d GB Arbeitsspeicher, empfohlen sind %2$d GB. Die App könnte abstürzen.</string>
 </resources>

@@ -20,6 +20,9 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    // No phone or tablet needs 32-bit x86, and its native libraries add about 65 MB to the APK.
+    ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -107,6 +110,8 @@ dependencies {
   implementation(libs.androidx.room.runtime)
   implementation(libs.coil.compose)
   implementation(libs.mediapipe.tasks.genai)
+  implementation(variantOf(libs.sherpa.onnx) { artifactType("aar") })
+  implementation(libs.commons.compress)
   implementation(libs.converter.moshi)
   implementation(libs.firebase.ai)
   // Uncomment to use Firestore:
