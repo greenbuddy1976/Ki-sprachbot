@@ -169,7 +169,9 @@ fun StimmKiApp(
                             onDeleteSession = viewModel::deleteSession,
                             onOpenModels = { viewModel.selectTab(AppDestination.MODELS) },
                             onDismissError = viewModel::dismissError,
-                            onAnswerResearch = viewModel::answerResearchQuestion
+                            onAnswerResearch = viewModel::answerResearchQuestion,
+                            onDownloadWhisper = viewModel::downloadWhisperModel,
+                            onCancelDownload = viewModel::cancelModelDownload
                         )
 
                         AppDestination.VOICES -> VoicesScreen(

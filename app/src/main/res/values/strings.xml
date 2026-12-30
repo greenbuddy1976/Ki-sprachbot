@@ -13,6 +13,9 @@
     <string name="status_researching">Recherchiert online…</string>
     <string name="status_online_gemini">Online · Gemini</string>
     <string name="status_local_model">Lokal · %1$s</string>
+    <string name="status_mic_starting">Einen Moment, das Mikrofon startet …</string>
+    <string name="status_mic_working">Einen Moment, ich schreibe mit …</string>
+    <string name="own_recognition_hint">StimmKI kann selbst zuhören, ganz ohne Internet. Einmal herunterladen, am besten im WLAN. Danach das Mikrofon noch einmal antippen.</string>
     <string name="status_listening">Hört zu…</string>
     <string name="status_speaking">Spricht…</string>
     <string name="status_thinking">Denkt nach…</string>

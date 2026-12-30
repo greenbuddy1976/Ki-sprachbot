@@ -91,6 +91,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.ui.components.OwnRecognitionCard
+import com.example.voice.OfflineSpeechCatalog
+import com.example.voice.WhisperModel
 import com.example.core.ChatPersona
 import com.example.data.local.ChatMessageEntity
 import com.example.data.local.ChatSessionEntity
@@ -120,6 +123,8 @@ fun ChatScreen(
     onOpenModels: () -> Unit,
     onDismissError: () -> Unit,
     onAnswerResearch: (Boolean) -> Unit,
+    onDownloadWhisper: (WhisperModel) -> Unit,
+    onCancelDownload: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -335,7 +340,7 @@ fun ChatScreen(
                         ) {
                             Text(
                                 text = activeError,
-                                style = MaterialTheme.typography.bodySmall,
+                                style = BigText,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                                 modifier = Modifier.weight(1f)
                             )
@@ -421,6 +426,19 @@ fun ChatScreen(
                 )
             }
 
+            val ownRecognition = OfflineSpeechCatalog.fallbackWhisper
+            val ownDownload = state.offlineModels.downloads[ownRecognition.id]
+            if (state.speechInput.offerOwnRecognition || ownDownload != null) {
+                OwnRecognitionCard(
+                    model = ownRecognition,
+                    progress = ownDownload,
+                    error = state.offlineModels.error,
+                    onDownload = { onDownloadWhisper(ownRecognition) },
+                    onCancel = { onCancelDownload(ownRecognition.id) },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                )
+            }
+
             // Voice Listening Overlay Row
             AnimatedVisibility(visible = state.speechInput.isListening) {
                 Surface(
@@ -445,7 +463,13 @@ fun ChatScreen(
                             VoiceWaveformBars(level = state.speechInput.rmsLevel)
                             Text(
                                 text = state.speechInput.partialText.ifBlank {
-                                    stringResource(R.string.status_listening)
+                                    stringResource(
+                                        when {
+                                            state.speechInput.isStarting -> R.string.status_mic_starting
+                                            state.speechInput.isTranscribing -> R.string.status_mic_working
+                                            else -> R.string.status_listening
+                                        }
+                                    )
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,

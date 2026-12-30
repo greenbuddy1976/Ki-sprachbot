@@ -152,6 +152,9 @@ object OfflineSpeechCatalog {
         )
     )
 
+    /** Offered when the recognizer of the phone does not work. */
+    val fallbackWhisper: WhisperModel get() = whisperModels.first { it.id == "small" }
+
     fun voice(id: String?): PiperVoice? = (builtInVoices + piperVoices).firstOrNull { it.id == id }
 
     fun whisper(id: String?): WhisperModel? = whisperModels.firstOrNull { it.id == id }

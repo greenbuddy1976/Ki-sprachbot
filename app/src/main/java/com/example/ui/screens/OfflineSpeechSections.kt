@@ -296,7 +296,7 @@ internal fun ModelCard(
 }
 
 @Composable
-private fun DownloadStatus(id: String, progress: DownloadProgress, onCancel: () -> Unit) {
+internal fun DownloadStatus(id: String, progress: DownloadProgress, onCancel: () -> Unit) {
     if (progress.isUnpacking) {
         Text(stringResource(R.string.offline_unpacking), style = BigText)
         LinearProgressIndicator(Modifier.fillMaxWidth().height(16.dp))

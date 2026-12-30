@@ -150,7 +150,9 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
         localEngine, geminiEngine, wikipediaClient, WebResearch(wikipediaClient), VolunteerServer(), ::isGeminiAvailable
     )
     private val modelStore = OfflineModelStore(application.filesDir, viewModelScope, application.assets::open)
-    private val speechInput = SpeechInputManager(application, modelStore).apply {
+    private val speechInput = SpeechInputManager(
+        application, modelStore, allowOnline = { prefs.networkMode != NetworkMode.OFFLINE_ONLY }
+    ).apply {
         whisperModelId = prefs.selectedWhisperModelId
     }
     private val speechOutput = SpeechOutputManager(application, modelStore)
@@ -357,8 +359,12 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
                 if (!call.isActive || call.isLiveMode) return@collect
                 if (input.isTranscribing) {
                     _callState.value = call.copy(phase = CallPhase.THINKING)
-                } else if (input.errorMessage != null && prefs.selectedWhisperModelId != null) {
-                    _callState.value = call.copy(phase = CallPhase.ERROR, errorMessage = input.errorMessage)
+                } else if (input.errorMessage != null) {
+                    _callState.value = call.copy(
+                        phase = CallPhase.ERROR,
+                        errorMessage = input.errorMessage +
+                            if (input.offerOwnRecognition) " Leg auf, dann zeige ich dir die Lösung." else ""
+                    )
                 }
             }
         }
@@ -515,6 +521,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
     /** null switches back to the Android recognizer. */
     fun selectWhisperModel(model: WhisperModel?) {
         speechInput.stopListening()
+        speechInput.clearError()
         speechInput.whisperModelId = model?.id
         _selectedWhisperModelId.value = model?.id
         prefs.selectedWhisperModelId = model?.id
