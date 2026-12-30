@@ -7,6 +7,7 @@ Offene Android-Sprach-Chat-App (Kotlin & Jetpack Compose), optimiert für **Sams
   - **Echtzeit-Anruf (Online · Gemini Live)** mit direktem Sprechen & Dazwischenreden
   - **Freisprechen (Lokal / Hybrid)** mit automatischer Gesprächsschleife ohne Tippen
 - **Reiter „Stimmen“**: 8 natürliche Gemini-KI-Stimmen zum Probehören (online) + alle installierten deutschen Samsung-/Android-Systemstimmen (offline)
+- **Weibliche Offline-Stimmen & Offline-Spracherkennung** (Piper und Whisper) mit großen Download-Knöpfen im Reiter „Stimmen“
 - **Reiter „Modelle“**: Import für bis zu 3 reguläre, kompatible On-Device-Modelldateien (`.task`, `.bin`, `.litertlm`) über den Android-Dateimanager
 - **Automatische Online-Recherche**: Bei aktuellen Fragen springen Wikipedia & Gemini (Firebase AI Logic) kurz ein und kehren danach in den Offline-Status zurück
 - **Barrierefreiheit**: Option **„Große Schrift (Sehhilfe)“** in den Einstellungen
@@ -29,8 +30,9 @@ Wichtige Dateien sind übersichtlich aufgeteilt:
 - **Gemini Live-Telefonat:** `app/src/main/java/com/example/voice/GeminiLiveCallManager.kt`
 - **Lokales Modell (MediaPipe):** `app/src/main/java/com/example/ai/LocalLlmEngine.kt`
 
-### Fertiger Auftrag für Claude Code (weibliche Offline-Stimmen + bessere Spracherkennung)
-> Lies dieses Repository (`StimmKI`). Baue bitte `sherpa-onnx` für Android ein und ergänze:
-> 1. In `SpeechOutputManager.kt`: Unterstützung für **weibliche** deutsche Offline-Piper-Stimmen (`vits-piper-de_DE-kerstin-low` als Standard und `vits-piper-de_DE-ramona-low` sowie optional `vits-piper-de_DE-eva_k-x_low` inkl. `espeak-ng-data`), inklusive großem, gut lesbarem Download-Knopf im Reiter **Stimmen**, der die Dateien automatisch herunterlädt, entpackt und in `filesDir/voices/` ablegt.
-> 2. In `SpeechInputManager.kt`: Optionale Offline-Spracherkennung mit **Whisper** über `sherpa-onnx` (z. B. `primeline/whisper-large-v3-turbo-german` für Hochdeutsch oder kompakt `tiantiaf/voxlect-german-dialect-whisper-small` für Dialekt/Bairisch), damit auch undeutliche Sprache/Nuscheln zuverlässig verstanden wird.
-> 3. Prüfe, dass `.github/workflows/build-apk.yml` danach weiterhin erfolgreich eine APK baut.
+### Offline-Sprache mit sherpa-onnx
+- **Piper-Stimmen** (Kerstin, Ramona, Eva): Download im Reiter **Stimmen**, Ablage in `filesDir/voices/`.
+- **Whisper-Spracherkennung**: `primeline/whisper-large-v3-turbo-german` (ca. 1 GB) oder kompakt `whisper-small` (ca. 380 MB), Ablage in `filesDir/whisper/`.
+- `tiantiaf/voxlect-german-dialect-whisper-small` ist **nicht** eingebaut: Das Modell benennt nur den Dialekt einer Aufnahme und kann keinen Text schreiben.
+- sherpa-onnx muss auf **1.13.x** bleiben. Ab 2.0 fehlt `espeak-ng`, ohne das die Piper-Stimmen stumm sind.
+- `espeak-ng` steht unter GPL-3.0. Das ist wichtig, falls die APK öffentlich weitergegeben wird.

@@ -43,6 +43,7 @@ import com.example.core.VoiceEngineMode
 import com.example.ui.screens.CallOverlay
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.ModelsScreen
+import com.example.ui.screens.OfflineSpeechActions
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.VoicesScreen
 
@@ -174,6 +175,17 @@ fun StimmKiApp(
                             onPreviewGeminiVoice = viewModel::previewGeminiVoice,
                             onSelectSystemVoice = viewModel::selectSystemVoice,
                             onPreviewSystemVoice = viewModel::previewSystemVoice,
+                            offlineSpeechActions = OfflineSpeechActions(
+                                onDownloadVoice = viewModel::downloadPiperVoice,
+                                onSelectVoice = viewModel::selectPiperVoice,
+                                onPreviewVoice = viewModel::previewPiperVoice,
+                                onDeleteVoice = viewModel::deletePiperVoice,
+                                onDownloadWhisper = viewModel::downloadWhisperModel,
+                                onSelectWhisper = viewModel::selectWhisperModel,
+                                onDeleteWhisper = viewModel::deleteWhisperModel,
+                                onCancelDownload = viewModel::cancelModelDownload,
+                                onDismissError = viewModel::dismissModelError
+                            ),
                             onRefreshDeviceVoices = viewModel::refreshDeviceVoices,
                             onDismissVoiceError = viewModel::dismissVoiceError
                         )

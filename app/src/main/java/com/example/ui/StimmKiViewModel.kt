@@ -24,9 +24,14 @@ import com.example.data.local.StimmKiRepository
 import com.example.voice.DeviceVoiceInfo
 import com.example.voice.GeminiLiveCallManager
 import com.example.voice.GeminiVoicePreset
+import com.example.voice.OfflineModelStore
+import com.example.voice.OfflineModelsState
+import com.example.voice.OfflineSpeechCatalog
+import com.example.voice.PiperVoice
 import com.example.voice.SpeechInputManager
 import com.example.voice.SpeechInputState
 import com.example.voice.SpeechOutputManager
+import com.example.voice.WhisperModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -91,6 +96,9 @@ data class StimmKiUiState(
     val voiceEngineMode: VoiceEngineMode = VoiceEngineMode.GEMINI_TTS,
     val selectedGeminiVoiceName: String = "Aoede",
     val selectedSystemVoiceName: String? = null,
+    val selectedPiperVoiceId: String = OfflineSpeechCatalog.DEFAULT_VOICE_ID,
+    val selectedWhisperModelId: String? = null,
+    val offlineModels: OfflineModelsState = OfflineModelsState(),
     val availableGermanVoices: List<DeviceVoiceInfo> = emptyList(),
     val previewingVoiceKey: String? = null,
     val loadingVoiceKey: String? = null,
@@ -121,8 +129,11 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
     private val geminiEngine = GeminiResearchEngine()
     private val wikipediaClient = WikipediaResearchClient()
     private val hybridEngine = HybridChatEngine(localEngine, geminiEngine, wikipediaClient)
-    private val speechInput = SpeechInputManager(application)
-    private val speechOutput = SpeechOutputManager(application)
+    private val modelStore = OfflineModelStore(application.filesDir, viewModelScope)
+    private val speechInput = SpeechInputManager(application, modelStore).apply {
+        whisperModelId = prefs.selectedWhisperModelId
+    }
+    private val speechOutput = SpeechOutputManager(application, modelStore)
     private val liveCallManager = GeminiLiveCallManager()
 
     private val _selectedTab = MutableStateFlow(AppDestination.CHAT)
@@ -140,6 +151,8 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
     private val _voiceEngineMode = MutableStateFlow(prefs.voiceEngineMode)
     private val _selectedGeminiVoiceName = MutableStateFlow(prefs.selectedGeminiVoiceName)
     private val _selectedSystemVoiceName = MutableStateFlow(prefs.selectedSystemVoiceName)
+    private val _selectedPiperVoiceId = MutableStateFlow(prefs.selectedPiperVoiceId)
+    private val _selectedWhisperModelId = MutableStateFlow(prefs.selectedWhisperModelId)
     private val _activeModelId = MutableStateFlow(prefs.activeModelId)
     private val _isImportingModel = MutableStateFlow(false)
     private val _importFeedback = MutableStateFlow<String?>(null)
@@ -217,6 +230,12 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
         ModelBundle(models, activeId, loadedId, loading, importing)
     }
 
+    private val offlineSpeechFlow = combine(
+        _selectedPiperVoiceId,
+        _selectedWhisperModelId,
+        modelStore.state
+    ) { voiceId, whisperId, models -> Triple(voiceId, whisperId, models) }
+
     val uiState: StateFlow<StimmKiUiState> = combine(
         combine(
             combine(_selectedTab, sessionsFlow, _currentSessionId, messagesFlow, _composerText) { tab, sessions, sessionId, messages, composer ->
@@ -277,6 +296,12 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
                 rmsLevel = if (call.isActive && !call.isLiveMode) voice.inputState.rmsLevel else call.rmsLevel
             )
         )
+    }.combine(offlineSpeechFlow) { state, (voiceId, whisperId, models) ->
+        state.copy(
+            selectedPiperVoiceId = voiceId,
+            selectedWhisperModelId = whisperId,
+            offlineModels = models
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -288,6 +313,18 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
             sessionsFlow.collect { list ->
                 if (_currentSessionId.value == null && list.isNotEmpty()) {
                     _currentSessionId.value = list.first().id
+                }
+            }
+        }
+        // While Whisper works, the hands-free call must not claim to be listening.
+        viewModelScope.launch {
+            speechInput.state.collect { input ->
+                val call = _callState.value
+                if (!call.isActive || call.isLiveMode) return@collect
+                if (input.isTranscribing) {
+                    _callState.value = call.copy(phase = CallPhase.THINKING)
+                } else if (input.errorMessage != null && prefs.selectedWhisperModelId != null) {
+                    _callState.value = call.copy(phase = CallPhase.ERROR, errorMessage = input.errorMessage)
                 }
             }
         }
@@ -423,6 +460,61 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
         )
     }
 
+    fun selectPiperVoice(voice: PiperVoice) {
+        _voiceEngineMode.value = VoiceEngineMode.PIPER
+        _selectedPiperVoiceId.value = voice.id
+        prefs.voiceEngineMode = VoiceEngineMode.PIPER
+        prefs.selectedPiperVoiceId = voice.id
+        showTransientBanner("Stimme aktiv: ${voice.displayName}")
+    }
+
+    fun downloadPiperVoice(voice: PiperVoice) {
+        modelStore.download(voice) { selectPiperVoice(voice) }
+    }
+
+    fun previewPiperVoice(voice: PiperVoice) {
+        speechOutput.previewPiperVoice(
+            voice = voice,
+            sampleText = "Hallo! Ich bin ${voice.displayName} und lese dir deine Antworten ohne Internet vor.",
+            rate = _speechRate.value,
+            pitch = _speechPitch.value
+        )
+    }
+
+    fun deletePiperVoice(voice: PiperVoice) {
+        speechOutput.unloadPiper()
+        modelStore.delete(voice)
+        if (_voiceEngineMode.value == VoiceEngineMode.PIPER && _selectedPiperVoiceId.value == voice.id) {
+            _voiceEngineMode.value = VoiceEngineMode.SYSTEM
+            prefs.voiceEngineMode = VoiceEngineMode.SYSTEM
+        }
+    }
+
+    /** null switches back to the Android recognizer. */
+    fun selectWhisperModel(model: WhisperModel?) {
+        speechInput.stopListening()
+        speechInput.whisperModelId = model?.id
+        _selectedWhisperModelId.value = model?.id
+        prefs.selectedWhisperModelId = model?.id
+        showTransientBanner(
+            if (model == null) "Spracherkennung: Android" else "Spracherkennung: ${model.displayName}"
+        )
+    }
+
+    fun downloadWhisperModel(model: WhisperModel) {
+        modelStore.download(model) { selectWhisperModel(model) }
+    }
+
+    fun deleteWhisperModel(model: WhisperModel) {
+        if (_selectedWhisperModelId.value == model.id) selectWhisperModel(null)
+        speechInput.unloadWhisper()
+        modelStore.delete(model)
+    }
+
+    fun cancelModelDownload(id: String) = modelStore.cancelDownload(id)
+
+    fun dismissModelError() = modelStore.clearError()
+
     fun refreshDeviceVoices() {
         speechOutput.refreshDeviceVoices()
     }
@@ -454,9 +546,13 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
             useGeminiVoice = useGemini,
             geminiVoiceName = _selectedGeminiVoiceName.value,
             systemVoiceName = _selectedSystemVoiceName.value,
+            piperVoiceId = activePiperVoiceId(),
             isOnline = networkMonitor.isOnline()
         )
     }
+
+    private fun activePiperVoiceId(): String? =
+        _selectedPiperVoiceId.value.takeIf { _voiceEngineMode.value == VoiceEngineMode.PIPER }
 
     fun stopSpeaking() = speechOutput.stop()
 
@@ -470,7 +566,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun stopVoiceInput() {
-        speechInput.stopListening()
+        speechInput.finishListening()
     }
 
     fun startVoiceCall(preferLive: Boolean = true) {
@@ -563,7 +659,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
             phase = CallPhase.LISTENING,
             errorMessage = null
         )
-        speechInput.startListening { spoken ->
+        speechInput.startListening(onNothingHeard = ::scheduleOfflineCallListening) { spoken ->
             if (!_callState.value.isActive || _callState.value.isLiveMode) return@startListening
             _callState.value = _callState.value.copy(
                 phase = CallPhase.THINKING,
@@ -571,6 +667,16 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
                 assistantTranscript = ""
             )
             handleOfflineCallTurn(spoken)
+        }
+    }
+
+    private fun scheduleOfflineCallListening() {
+        val call = _callState.value
+        if (!call.isActive || call.isLiveMode || call.isMuted) return
+        offlineRestartJob?.cancel()
+        offlineRestartJob = viewModelScope.launch {
+            delay(350L)
+            startOfflineCallListenLoop()
         }
     }
 
@@ -636,16 +742,9 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
                             useGeminiVoice = useGemini,
                             geminiVoiceName = _selectedGeminiVoiceName.value,
                             systemVoiceName = _selectedSystemVoiceName.value,
+                            piperVoiceId = activePiperVoiceId(),
                             isOnline = isOnline,
-                            onFinished = {
-                                if (_callState.value.isActive && !_callState.value.isLiveMode && !_callState.value.isMuted) {
-                                    offlineRestartJob?.cancel()
-                                    offlineRestartJob = viewModelScope.launch {
-                                        delay(350L)
-                                        startOfflineCallListenLoop()
-                                    }
-                                }
-                            }
+                            onFinished = ::scheduleOfflineCallListening
                         )
                     },
                     onFailure = { error ->
