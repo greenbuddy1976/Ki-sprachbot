@@ -1,0 +1,161 @@
+<resources>
+    <string name="app_name">StimmKI</string>
+
+    <!-- Navigation -->
+    <string name="nav_chat">Chat</string>
+    <string name="nav_voices">Stimmen</string>
+    <string name="nav_models">Modelle</string>
+    <string name="nav_settings">Einstellungen</string>
+
+    <!-- Connection / Engine Status -->
+    <string name="status_offline_ready">Offline bereit</string>
+    <string name="status_offline_no_model">Offline · Kein Modell</string>
+    <string name="status_researching">Recherchiert online…</string>
+    <string name="status_online_gemini">Online · Gemini</string>
+    <string name="status_local_model">Lokal · %1$s</string>
+    <string name="status_listening">Hört zu…</string>
+    <string name="status_speaking">Spricht…</string>
+    <string name="status_thinking">Denkt nach…</string>
+    <string name="status_back_offline">Wieder offline</string>
+
+    <!-- Network Modes -->
+    <string name="mode_hybrid">Hybrid</string>
+    <string name="mode_hybrid_desc">Lokal zuerst – bei Unsicherheit oder aktuellen Fragen automatisch online recherchieren.</string>
+    <string name="mode_offline_only">Nur Offline</string>
+    <string name="mode_offline_desc">Keine Anfragen ins Internet. Nutzt ausschließlich dein lokales On-Device-Modell.</string>
+    <string name="mode_online">Online</string>
+    <string name="mode_online_desc">Nutzt direkt Gemini über Firebase AI Logic inkl. Wikipedia-Kontext für schnelle Antworten.</string>
+
+    <!-- Chat Screen -->
+    <string name="chat_new">Neuer Chat</string>
+    <string name="chat_history">Gespräche</string>
+    <string name="chat_history_empty">Noch keine Gespräche gespeichert.</string>
+    <string name="chat_input_hint">Schreib etwas oder tippe aufs Mikrofon…</string>
+    <string name="chat_send_cd">Nachricht senden</string>
+    <string name="chat_mic_start_cd">Spracheingabe starten</string>
+    <string name="chat_mic_stop_cd">Spracheingabe stoppen</string>
+    <string name="chat_tts_stop_cd">Vorlesen stoppen</string>
+    <string name="chat_tts_play_cd">Antwort vorlesen</string>
+    <string name="chat_research_cd">Automatische Online-Recherche auslösen</string>
+    <string name="chat_research_chip">Online suchen</string>
+    <string name="chat_delete_cd">Gespräch löschen</string>
+    <string name="chat_copy_cd">Text kopieren</string>
+    <string name="chat_welcome_title">Schön, dass du da bist.</string>
+    <string name="chat_welcome_subtitle">Sprich oder schreib ganz entspannt über alles – Alltag, Technik, Gedanken oder ein lockeres Rollenspiel. Bei aktuellen Fragen recherchiert StimmKI auf Wunsch automatisch online und kehrt danach wieder in den Offline-Status zurück.</string>
+    <string name="chat_empty_no_model_title">Lokal noch kein Modell aktiv</string>
+    <string name="chat_empty_no_model_body">Im Hybrid-Modus beantwortet StimmKI deine Fragen über Gemini (Firebase AI Logic) inkl. Recherche-Kontext. Für 100 % Offline-Antworten kannst du im Tab „Modelle“ jederzeit eine kompatible lokale .task- oder .bin-Modelldatei importieren.</string>
+    <string name="chat_go_to_models">Modelle verwalten</string>
+    <string name="chat_source_local">Lokal auf dem Gerät</string>
+    <string name="chat_source_online">Online recherchiert</string>
+    <string name="chat_source_wikipedia">Wikipedia-Kontext</string>
+    <string name="chat_mic_permission_title">Mikrofon-Zugriff benötigt</string>
+    <string name="chat_mic_permission_body">Für die Spracheingabe braucht StimmKI Zugriff auf das Mikrofon. Du kannst ansonsten auch einfach schreiben.</string>
+    <string name="chat_mic_permission_action">Freigeben</string>
+    <string name="chat_copied_toast">Antwort kopiert</string>
+    <string name="chat_error_offline_no_model">Du bist offline (oder im Modus „Nur Offline“), aber es ist noch kein lokales .task-/.bin-Modell importiert. Wechsle auf „Hybrid“ oder importiere im Tab „Modelle“ eine reguläre Modelldatei.</string>
+    <string name="chat_error_no_internet">Keine Internetverbindung verfügbar. Verbinde dich kurz für die Online-Recherche oder nutze ein lokales Modell.</string>
+
+    <!-- Starter Prompts -->
+    <string name="starter_1">Lass uns einfach ein bisschen über den Tag plaudern.</string>
+    <string name="starter_2">Wie funktioniert die Fahrphysik bei über 250 km/h auf der Autobahn?</string>
+    <string name="starter_3">Starte ein entspanntes Abenteuer-Rollenspiel in einer Berghütte.</string>
+    <string name="starter_4">Was sind aktuell die wichtigsten Fakten zum Samsung Galaxy Z Fold?</string>
+
+    <!-- Personas -->
+    <string name="persona_section_title">Gesprächsstil</string>
+    <string name="persona_listener_name">Zuhörer</string>
+    <string name="persona_listener_desc">Warm, ruhig, offen für tiefe Alltagsgespräche</string>
+    <string name="persona_facts_name">Fakten-Profi</string>
+    <string name="persona_facts_desc">Direkt, klar und ohne überflüssiges Gerede</string>
+    <string name="persona_roleplay_name">Rollenspiel</string>
+    <string name="persona_roleplay_desc">Kreativ, lebendig und alltagstaugliche Geschichten</string>
+    <string name="persona_tech_name">Technik &amp; Auto</string>
+    <string name="persona_tech_desc">Begeistert für Motoren, Fahrphysik, Gadgets &amp; mehr</string>
+
+    <!-- Models Screen -->
+    <string name="models_title">Lokale Modelle</string>
+    <string name="models_subtitle">Offizielle, kompatible On-Device-Modelldateien (.task / .bin / .litertlm) direkt auf deinem Gerät verwalten und offline wechseln.</string>
+    <string name="models_import_button">Modelldatei importieren</string>
+    <string name="models_importing">Modelldatei wird in den App-Speicher kopiert…</string>
+    <string name="models_empty_title">Noch keine lokalen Dateien</string>
+    <string name="models_empty_body">Wähle über den Android-Dateimanager bis zu 3 reguläre MediaPipe/LiteRT-Modelldateien aus (z. B. offizielle Gemma-2B- oder 4B-Dateien im .task-Format). Die Dateien bleiben vollständig privat in deinem App-Speicher.</string>
+    <string name="models_active_badge">Aktiv</string>
+    <string name="models_activate">Aktivieren</string>
+    <string name="models_deactivate">Deaktivieren</string>
+    <string name="models_delete_cd">Modell löschen</string>
+    <string name="models_slot_info">%1$d / 3 lokale Speicherplätze belegt</string>
+    <string name="models_device_hint_title">Empfehlung für deine Geräte</string>
+    <string name="models_device_hint_body">Galaxy Fold &amp; Galaxy Tab S8 Ultra 5G: Quantisierte 2B- bis 4B-Modelle (.task, INT4) laufen flüssig im RAM. Wähle nach Möglichkeit offizielle, sicherheitsgeprüfte Modelle von Google AI Edge oder Hugging Face LiteRT.</string>
+    <string name="models_policy_note">Aus Sicherheits- und Stabilitätsgründen unterstützt StimmKI reguläre Modelldateien als Daten (kein Nachladen ausführbaren Codes). Standardmäßig bleiben normale Sicherheitsrichtlinien aktiv.</string>
+    <string name="models_error_limit">Es sind bereits 3 lokale Modelle gespeichert. Lösche zuerst eines, um ein weiteres zu importieren.</string>
+    <string name="models_error_ext">Bitte wähle eine kompatible Modelldatei (.task, .bin oder .litertlm).</string>
+    <string name="models_unload_engine">Arbeitsspeicher freigeben</string>
+    <string name="models_engine_loaded">Engine im RAM geladen</string>
+    <string name="models_engine_idle">Wird bei Bedarf geladen</string>
+    <string name="models_cloud_card_title">Cloud-Backup &amp; Online-Recherche</string>
+    <string name="models_cloud_card_body">Gemini (Firebase AI Logic) springt im Hybrid-Modus automatisch ein, wenn dein lokales Modell unsicher ist oder du aktuelle Infos brauchst – inklusive deutschem Wikipedia-Kontext. Nach der Antwort kehrt StimmKI direkt zum Offline-Status zurück.</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">Einstellungen</string>
+    <string name="settings_voice_section">Sprache &amp; Stimme</string>
+    <string name="settings_auto_speak">Antworten automatisch vorlesen</string>
+    <string name="settings_auto_speak_desc">StimmKI spricht neue Antworten direkt auf Deutsch vor.</string>
+    <string name="settings_speech_rate">Sprechgeschwindigkeit: %1$.2fx</string>
+    <string name="settings_speech_pitch">Tonhöhe: %1$.2f</string>
+    <string name="settings_test_tts">Stimme testen</string>
+    <string name="settings_test_tts_sample">Hallo! Ich bin StimmKI. Schön, dass wir uns unterhalten können.</string>
+    <string name="settings_network_section">Betriebsmodus</string>
+    <string name="settings_auto_research">Automatische Online-Recherche</string>
+    <string name="settings_auto_research_desc">Bei aktuellen Fragen oder Unsicherheit automatisch kurz online nachschlagen und danach offline weitermachen.</string>
+    <string name="settings_appearance_section">Darstellung</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_dark">Dunkel</string>
+    <string name="settings_theme_light">Hell</string>
+    <string name="settings_data_section">Daten &amp; Datenschutz</string>
+    <string name="settings_clear_chats">Alle lokalen Chats löschen</string>
+    <string name="settings_clear_chats_confirm">Möchtest du wirklich den gesamten lokalen Gesprächsverlauf löschen? Dies kann nicht rückgängig gemacht werden.</string>
+    <string name="settings_cancel">Abbrechen</string>
+    <string name="settings_delete">Löschen</string>
+    <string name="settings_local_info">Alle Gespräche und importierten Modelle werden ausschließlich lokal auf diesem Gerät gespeichert.</string>
+    <string name="settings_adaptive_badge">Optimiert für Fold &amp; Tablet</string>
+
+    <!-- Voices Screen -->
+    <string name="voices_title">Stimmen</string>
+    <string name="voices_subtitle">Hör dir Stimmen kurz an und wähle deinen Favoriten. Online nutzt StimmKI auf Wunsch natürliche Gemini-KI-Stimmen – offline automatisch deine gewählte Samsung-/Android-Stimme.</string>
+    <string name="voices_active_card_label">Aktive Stimme</string>
+    <string name="voices_active_gemini">Gemini KI · %1$s</string>
+    <string name="voices_active_system">Offline · %1$s</string>
+    <string name="voices_active_system_default">Offline · Geräte-Standard</string>
+    <string name="voices_section_gemini">Natürliche KI-Stimmen (Gemini)</string>
+    <string name="voices_section_gemini_hint">Sehr natürliche Sprachmelodie über Firebase AI Logic (braucht kurz Internet, kein API-Key nötig). Offline springt automatisch deine Systemstimme ein.</string>
+    <string name="voices_section_device">Offline-Stimmen auf deinem Gerät</string>
+    <string name="voices_section_device_hint">Direkt von deinem Samsung Fold / Tab S8 Ultra – kostenlos und 100 % ohne Internet.</string>
+    <string name="voices_device_empty">Keine deutschen Systemstimmen gefunden. Öffne die Android-Spracheinstellungen, um ein deutsches Sprachpaket herunterzuladen.</string>
+    <string name="voices_open_android_tts">Weitere Stimmen in Android laden</string>
+    <string name="voices_preview">Probehören</string>
+    <string name="voices_stop">Stopp</string>
+    <string name="voices_selected">Aktiv</string>
+    <string name="voices_select">Wählen</string>
+    <string name="voices_info_title">Gut zu wissen</string>
+    <string name="voices_info_body">Ein Stimmmodell (TTS) liest Antworten nur vor – es denkt nicht selbst. Deshalb kombinierst du hier deine Lieblingsstimme frei mit deinem lokalen Chat-Modell oder der Online-Recherche.</string>
+    <string name="voices_error_offline">Für die Vorschau einer Gemini-KI-Stimme brauchst du kurz Internet. Offline kannst du direkt alle Stimmen auf deinem Gerät probehören.</string>
+    <string name="voices_refresh">Aktualisieren</string>
+
+    <!-- Live Phone Call Mode -->
+    <string name="call_start_cd">Sprach-Telefonat starten</string>
+    <string name="call_hangup">Auflegen</string>
+    <string name="call_mute">Stumm</string>
+    <string name="call_unmute">Mikro an</string>
+    <string name="call_subtitles">Text</string>
+    <string name="call_interrupt">Stopp</string>
+    <string name="call_mode_live">Echtzeit-Anruf · Gemini Live</string>
+    <string name="call_mode_offline">Freisprechen · Lokal</string>
+    <string name="call_status_connecting">Verbindet…</string>
+    <string name="call_status_listening">Hört zu – sprich einfach los</string>
+    <string name="call_status_thinking">Denkt nach…</string>
+    <string name="call_status_speaking">Spricht…</string>
+    <string name="call_status_muted">Mikrofon stumm</string>
+    <string name="call_switch_offline">Auf Offline-Freisprechen wechseln</string>
+    <string name="call_hint_live">Wie ein echtes Telefonat – du kannst jederzeit dazwischenreden.</string>
+    <string name="call_hint_offline">Automatische Gesprächsschleife ohne Tippen. Nach jeder Antwort hört StimmKI wieder zu.</string>
+</resources>

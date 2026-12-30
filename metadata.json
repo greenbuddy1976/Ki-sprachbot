@@ -1,0 +1,6 @@
+{
+  "name": "StimmKI",
+  "description": "Offline-first Sprach-Chat-App für Fold und Tablet mit lokalem Modell-Manager und automatischer Online-Recherche.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

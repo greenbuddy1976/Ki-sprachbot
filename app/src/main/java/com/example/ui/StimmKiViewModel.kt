@@ -1,0 +1,918 @@
+package com.example.ui
+
+import android.app.Application
+import android.net.Uri
+import android.util.Log
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.ai.GeminiResearchEngine
+import com.example.ai.HybridChatEngine
+import com.example.ai.LocalLlmEngine
+import com.example.ai.WikipediaResearchClient
+import com.example.core.AppPreferences
+import com.example.core.ChatPersona
+import com.example.core.NetworkMode
+import com.example.core.NetworkMonitor
+import com.example.core.ThemeMode
+import com.example.core.VoiceEngineMode
+import com.example.data.local.ChatMessageEntity
+import com.example.data.local.ChatSessionEntity
+import com.example.data.local.LocalModelEntity
+import com.example.data.local.ModelImportResult
+import com.example.data.local.StimmKiDatabase
+import com.example.data.local.StimmKiRepository
+import com.example.voice.DeviceVoiceInfo
+import com.example.voice.GeminiLiveCallManager
+import com.example.voice.GeminiVoicePreset
+import com.example.voice.SpeechInputManager
+import com.example.voice.SpeechInputState
+import com.example.voice.SpeechOutputManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+enum class AppDestination {
+    CHAT,
+    VOICES,
+    MODELS,
+    SETTINGS
+}
+
+enum class CallPhase {
+    IDLE,
+    CONNECTING,
+    LISTENING,
+    THINKING,
+    SPEAKING,
+    ERROR
+}
+
+data class CallUiState(
+    val isActive: Boolean = false,
+    val isLiveMode: Boolean = false,
+    val phase: CallPhase = CallPhase.IDLE,
+    val isMuted: Boolean = false,
+    val showSubtitles: Boolean = true,
+    val userTranscript: String = "",
+    val assistantTranscript: String = "",
+    val rmsLevel: Float = 0f,
+    val durationSeconds: Int = 0,
+    val errorMessage: String? = null
+)
+
+data class StimmKiUiState(
+    val selectedTab: AppDestination = AppDestination.CHAT,
+    val sessions: List<ChatSessionEntity> = emptyList(),
+    val currentSessionId: Long? = null,
+    val messages: List<ChatMessageEntity> = emptyList(),
+    val localModels: List<LocalModelEntity> = emptyList(),
+    val activeModelId: Long? = null,
+    val loadedEngineModelId: Long? = null,
+    val isEngineLoading: Boolean = false,
+    val isImportingModel: Boolean = false,
+    val importFeedback: String? = null,
+    val isOnline: Boolean = false,
+    val networkMode: NetworkMode = NetworkMode.HYBRID,
+    val themeMode: ThemeMode = ThemeMode.DARK,
+    val activePersona: ChatPersona = ChatPersona.LISTENER,
+    val autoSpeak: Boolean = true,
+    val autoResearch: Boolean = true,
+    val speechRate: Float = 1.0f,
+    val speechPitch: Float = 1.0f,
+    val voiceEngineMode: VoiceEngineMode = VoiceEngineMode.GEMINI_TTS,
+    val selectedGeminiVoiceName: String = "Aoede",
+    val selectedSystemVoiceName: String? = null,
+    val availableGermanVoices: List<DeviceVoiceInfo> = emptyList(),
+    val previewingVoiceKey: String? = null,
+    val loadingVoiceKey: String? = null,
+    val voiceError: String? = null,
+    val isGenerating: Boolean = false,
+    val streamingText: String = "",
+    val engineStatusLabel: String? = null,
+    val transientStatusBanner: String? = null,
+    val errorMessage: String? = null,
+    val speechInput: SpeechInputState = SpeechInputState(),
+    val isSpeaking: Boolean = false,
+    val speakingMessageId: Long? = null,
+    val composerText: String = "",
+    val forceNextOnlineResearch: Boolean = false,
+    val callState: CallUiState = CallUiState()
+) {
+    val activeModel: LocalModelEntity?
+        get() = localModels.firstOrNull { it.id == activeModelId }
+}
+
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+class StimmKiViewModel(application: Application) : AndroidViewModel(application) {
+    private val prefs = AppPreferences(application)
+    private val db = StimmKiDatabase.getInstance(application)
+    private val repository = StimmKiRepository(application, db.chatDao(), db.localModelDao())
+    private val networkMonitor = NetworkMonitor(application)
+    private val localEngine = LocalLlmEngine(application)
+    private val geminiEngine = GeminiResearchEngine()
+    private val wikipediaClient = WikipediaResearchClient()
+    private val hybridEngine = HybridChatEngine(localEngine, geminiEngine, wikipediaClient)
+    private val speechInput = SpeechInputManager(application)
+    private val speechOutput = SpeechOutputManager(application)
+    private val liveCallManager = GeminiLiveCallManager()
+
+    private val _selectedTab = MutableStateFlow(AppDestination.CHAT)
+    private val _currentSessionId = MutableStateFlow<Long?>(null)
+    private val _composerText = MutableStateFlow("")
+    private val _forceNextOnlineResearch = MutableStateFlow(false)
+    private val _networkMode = MutableStateFlow(prefs.networkMode)
+    private val _themeMode = MutableStateFlow(prefs.themeMode)
+    private val _activePersona = MutableStateFlow(prefs.activePersona)
+    private val _autoSpeak = MutableStateFlow(prefs.autoSpeak)
+    private val _autoResearch = MutableStateFlow(prefs.autoResearch)
+    private val _speechRate = MutableStateFlow(prefs.speechRate)
+    private val _speechPitch = MutableStateFlow(prefs.speechPitch)
+    private val _voiceEngineMode = MutableStateFlow(prefs.voiceEngineMode)
+    private val _selectedGeminiVoiceName = MutableStateFlow(prefs.selectedGeminiVoiceName)
+    private val _selectedSystemVoiceName = MutableStateFlow(prefs.selectedSystemVoiceName)
+    private val _activeModelId = MutableStateFlow(prefs.activeModelId)
+    private val _isImportingModel = MutableStateFlow(false)
+    private val _importFeedback = MutableStateFlow<String?>(null)
+    private val _isGenerating = MutableStateFlow(false)
+    private val _streamingText = MutableStateFlow("")
+    private val _engineStatusLabel = MutableStateFlow<String?>(null)
+    private val _transientStatusBanner = MutableStateFlow<String?>(null)
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    private val _callState = MutableStateFlow(CallUiState())
+
+    private var generationJob: Job? = null
+    private var bannerJob: Job? = null
+    private var callTimerJob: Job? = null
+    private var offlineRestartJob: Job? = null
+
+    private val sessionsFlow = repository.sessions
+    private val modelsFlow = repository.localModels
+    private val onlineFlow = networkMonitor.onlineFlow
+    private val messagesFlow = _currentSessionId.flatMapLatest { id ->
+        if (id == null) flowOf(emptyList()) else repository.observeMessages(id)
+    }
+
+    private val corePrefsFlow = combine(
+        _networkMode,
+        _themeMode,
+        _activePersona,
+        _autoSpeak,
+        _autoResearch
+    ) { mode, theme, persona, speak, research ->
+        PrefsBundle(mode, theme, persona, speak, research)
+    }
+
+    private val voicePrefsFlow = combine(
+        _speechRate,
+        _speechPitch,
+        speechInput.state,
+        speechOutput.isSpeaking,
+        speechOutput.speakingMessageId
+    ) { rate, pitch, inputState, speaking, msgId ->
+        VoiceBundle(rate, pitch, inputState, speaking, msgId)
+    }
+
+    private val voiceSelectionFlow = combine(
+        combine(_voiceEngineMode, _selectedGeminiVoiceName, _selectedSystemVoiceName) { mode, gemini, system ->
+            Triple(mode, gemini, system)
+        },
+        combine(
+            speechOutput.availableGermanVoices,
+            speechOutput.previewingVoiceKey,
+            speechOutput.loadingVoiceKey,
+            speechOutput.voiceError
+        ) { voices, previewKey, loadKey, err ->
+            VoiceLibraryBundle(voices, previewKey, loadKey, err)
+        }
+    ) { selection, library ->
+        selection to library
+    }
+
+    private val genFlow = combine(
+        _isGenerating,
+        _streamingText,
+        _engineStatusLabel,
+        _transientStatusBanner,
+        _errorMessage
+    ) { generating, stream, status, banner, err ->
+        GenBundle(generating, stream, status, banner, err)
+    }
+
+    private val modelFlow = combine(
+        modelsFlow,
+        _activeModelId,
+        localEngine.loadedModelId,
+        localEngine.isLoading,
+        _isImportingModel
+    ) { models, activeId, loadedId, loading, importing ->
+        ModelBundle(models, activeId, loadedId, loading, importing)
+    }
+
+    val uiState: StateFlow<StimmKiUiState> = combine(
+        combine(
+            combine(_selectedTab, sessionsFlow, _currentSessionId, messagesFlow, _composerText) { tab, sessions, sessionId, messages, composer ->
+                NavChatBundle(tab, sessions, sessionId, messages, composer)
+            },
+            _callState
+        ) { nav, call -> nav to call },
+        combine(_importFeedback, _forceNextOnlineResearch, onlineFlow) { feedback, forceOnline, online ->
+            Triple(feedback, forceOnline, online)
+        },
+        corePrefsFlow,
+        combine(voicePrefsFlow, voiceSelectionFlow) { voice, sel -> voice to sel },
+        combine(genFlow, modelFlow) { gen, model -> gen to model }
+    ) { navPair, extra, core, voicePair, genAndModel ->
+        val (navChat, call) = navPair
+        val (voice, voiceSelPair) = voicePair
+        val (voiceSel, voiceLib) = voiceSelPair
+        val (gen, model) = genAndModel
+        val resolvedActiveId = model.activeId?.takeIf { id -> model.models.any { it.id == id } }
+        StimmKiUiState(
+            selectedTab = navChat.tab,
+            sessions = navChat.sessions,
+            currentSessionId = navChat.sessionId,
+            messages = navChat.messages,
+            localModels = model.models,
+            activeModelId = resolvedActiveId,
+            loadedEngineModelId = model.loadedId,
+            isEngineLoading = model.loading,
+            isImportingModel = model.importing,
+            importFeedback = extra.first,
+            isOnline = extra.third,
+            networkMode = core.networkMode,
+            themeMode = core.themeMode,
+            activePersona = core.persona,
+            autoSpeak = core.autoSpeak,
+            autoResearch = core.autoResearch,
+            speechRate = voice.rate,
+            speechPitch = voice.pitch,
+            voiceEngineMode = voiceSel.first,
+            selectedGeminiVoiceName = voiceSel.second,
+            selectedSystemVoiceName = voiceSel.third,
+            availableGermanVoices = voiceLib.voices,
+            previewingVoiceKey = voiceLib.previewKey,
+            loadingVoiceKey = voiceLib.loadKey,
+            voiceError = voiceLib.error,
+            isGenerating = gen.isGenerating,
+            streamingText = gen.streamingText,
+            engineStatusLabel = gen.engineStatus,
+            transientStatusBanner = gen.banner,
+            errorMessage = gen.error,
+            speechInput = voice.inputState,
+            isSpeaking = voice.isSpeaking,
+            speakingMessageId = voice.speakingMessageId,
+            composerText = navChat.composer,
+            forceNextOnlineResearch = extra.second,
+            callState = call.copy(
+                rmsLevel = if (call.isActive && !call.isLiveMode) voice.inputState.rmsLevel else call.rmsLevel
+            )
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = StimmKiUiState()
+    )
+
+    init {
+        viewModelScope.launch {
+            sessionsFlow.collect { list ->
+                if (_currentSessionId.value == null && list.isNotEmpty()) {
+                    _currentSessionId.value = list.first().id
+                }
+            }
+        }
+    }
+
+    fun selectTab(tab: AppDestination) {
+        _selectedTab.value = tab
+        if (tab == AppDestination.VOICES) {
+            speechOutput.refreshDeviceVoices()
+        }
+    }
+
+    fun updateComposerText(text: String) {
+        _composerText.value = text
+    }
+
+    fun toggleForceOnlineResearch() {
+        _forceNextOnlineResearch.value = !_forceNextOnlineResearch.value
+    }
+
+    fun startNewChat() {
+        speechOutput.stop()
+        _currentSessionId.value = null
+        _composerText.value = ""
+        _errorMessage.value = null
+        _streamingText.value = ""
+        _selectedTab.value = AppDestination.CHAT
+    }
+
+    fun selectSession(session: ChatSessionEntity) {
+        speechOutput.stop()
+        _currentSessionId.value = session.id
+        _activePersona.value = ChatPersona.fromId(session.personaId)
+        _errorMessage.value = null
+        _streamingText.value = ""
+        _selectedTab.value = AppDestination.CHAT
+    }
+
+    fun deleteSession(sessionId: Long) {
+        viewModelScope.launch {
+            repository.deleteSession(sessionId)
+            if (_currentSessionId.value == sessionId) {
+                _currentSessionId.value = null
+            }
+        }
+    }
+
+    fun clearAllSessions() {
+        viewModelScope.launch {
+            speechOutput.stop()
+            repository.clearAllSessions()
+            _currentSessionId.value = null
+            showTransientBanner("Lokaler Verlauf gelöscht")
+        }
+    }
+
+    fun selectPersona(persona: ChatPersona) {
+        _activePersona.value = persona
+        prefs.activePersona = persona
+        val sid = _currentSessionId.value
+        if (sid != null) {
+            viewModelScope.launch {
+                repository.updateSessionPersona(sid, persona.id)
+            }
+        }
+    }
+
+    fun setNetworkMode(mode: NetworkMode) {
+        _networkMode.value = mode
+        prefs.networkMode = mode
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        _themeMode.value = mode
+        prefs.themeMode = mode
+    }
+
+    fun setAutoSpeak(enabled: Boolean) {
+        _autoSpeak.value = enabled
+        prefs.autoSpeak = enabled
+        if (!enabled) speechOutput.stop()
+    }
+
+    fun setAutoResearch(enabled: Boolean) {
+        _autoResearch.value = enabled
+        prefs.autoResearch = enabled
+    }
+
+    fun setSpeechRate(rate: Float) {
+        _speechRate.value = rate
+        prefs.speechRate = rate
+    }
+
+    fun setSpeechPitch(pitch: Float) {
+        _speechPitch.value = pitch
+        prefs.speechPitch = pitch
+    }
+
+    fun selectGeminiVoice(preset: GeminiVoicePreset) {
+        _voiceEngineMode.value = VoiceEngineMode.GEMINI_TTS
+        _selectedGeminiVoiceName.value = preset.voiceName
+        prefs.voiceEngineMode = VoiceEngineMode.GEMINI_TTS
+        prefs.selectedGeminiVoiceName = preset.voiceName
+        showTransientBanner("Stimme aktiv: ${preset.displayName}")
+    }
+
+    fun previewGeminiVoice(preset: GeminiVoicePreset) {
+        speechOutput.previewGeminiVoice(
+            preset = preset,
+            isOnline = networkMonitor.isOnline()
+        )
+    }
+
+    fun selectSystemVoice(voiceName: String?) {
+        _voiceEngineMode.value = VoiceEngineMode.SYSTEM
+        _selectedSystemVoiceName.value = voiceName
+        prefs.voiceEngineMode = VoiceEngineMode.SYSTEM
+        prefs.selectedSystemVoiceName = voiceName
+        showTransientBanner("Offline-Stimme aktiviert")
+    }
+
+    fun previewSystemVoice(voiceName: String?) {
+        speechOutput.previewSystemVoice(
+            voiceName = voiceName,
+            sampleText = "Hallo! Ich bin StimmKI und lese dir deine Antworten jetzt offline vor.",
+            rate = _speechRate.value,
+            pitch = _speechPitch.value
+        )
+    }
+
+    fun refreshDeviceVoices() {
+        speechOutput.refreshDeviceVoices()
+    }
+
+    fun dismissVoiceError() {
+        speechOutput.clearVoiceError()
+    }
+
+    fun testVoice(sampleText: String) {
+        speakText(sampleText, messageId = null)
+    }
+
+    fun speakMessage(message: ChatMessageEntity) {
+        if (speechOutput.speakingMessageId.value == message.id && speechOutput.isSpeaking.value) {
+            speechOutput.stop()
+        } else {
+            speakText(message.content, messageId = message.id)
+        }
+    }
+
+    private fun speakText(text: String, messageId: Long?) {
+        val useGemini = _voiceEngineMode.value == VoiceEngineMode.GEMINI_TTS &&
+            _networkMode.value != NetworkMode.OFFLINE_ONLY
+        speechOutput.speak(
+            text = text,
+            rate = _speechRate.value,
+            pitch = _speechPitch.value,
+            messageId = messageId,
+            useGeminiVoice = useGemini,
+            geminiVoiceName = _selectedGeminiVoiceName.value,
+            systemVoiceName = _selectedSystemVoiceName.value,
+            isOnline = networkMonitor.isOnline()
+        )
+    }
+
+    fun stopSpeaking() = speechOutput.stop()
+
+    fun startVoiceInput() {
+        speechOutput.stop()
+        speechInput.clearError()
+        speechInput.startListening { spoken ->
+            _composerText.value = spoken
+            sendMessage(spoken)
+        }
+    }
+
+    fun stopVoiceInput() {
+        speechInput.stopListening()
+    }
+
+    fun startVoiceCall(preferLive: Boolean = true) {
+        speechOutput.stop()
+        speechInput.stopListening()
+        liveCallManager.stopCall()
+        offlineRestartJob?.cancel()
+
+        val canLive = networkMonitor.isOnline() && _networkMode.value != NetworkMode.OFFLINE_ONLY
+        val useLive = preferLive && canLive
+
+        _callState.value = CallUiState(
+            isActive = true,
+            isLiveMode = useLive,
+            phase = if (useLive) CallPhase.CONNECTING else CallPhase.LISTENING,
+            isMuted = false,
+            showSubtitles = _callState.value.showSubtitles,
+            durationSeconds = 0
+        )
+
+        callTimerJob?.cancel()
+        callTimerJob = viewModelScope.launch {
+            while (_callState.value.isActive) {
+                delay(1000L)
+                if (_callState.value.isActive) {
+                    _callState.value = _callState.value.copy(
+                        durationSeconds = _callState.value.durationSeconds + 1
+                    )
+                }
+            }
+        }
+
+        if (useLive) {
+            startGeminiLiveSession()
+        } else {
+            startOfflineCallListenLoop()
+        }
+    }
+
+    private fun startGeminiLiveSession() {
+        liveCallManager.startCall(
+            persona = _activePersona.value,
+            voiceName = _selectedGeminiVoiceName.value,
+            onConnected = {
+                viewModelScope.launch {
+                    if (_callState.value.isActive && _callState.value.isLiveMode) {
+                        _callState.value = _callState.value.copy(
+                            phase = CallPhase.LISTENING,
+                            errorMessage = null
+                        )
+                    }
+                }
+            },
+            onTranscript = { userText, modelText ->
+                viewModelScope.launch {
+                    if (!_callState.value.isActive) return@launch
+                    val current = _callState.value
+                    _callState.value = current.copy(
+                        phase = if (modelText != null) CallPhase.SPEAKING else CallPhase.LISTENING,
+                        userTranscript = userText ?: current.userTranscript,
+                        assistantTranscript = modelText ?: current.assistantTranscript
+                    )
+                }
+            },
+            onError = { msg ->
+                viewModelScope.launch {
+                    if (_callState.value.isActive && _callState.value.isLiveMode) {
+                        _callState.value = _callState.value.copy(
+                            phase = CallPhase.ERROR,
+                            errorMessage = msg
+                        )
+                    }
+                }
+            },
+            onEnded = {
+                viewModelScope.launch {
+                    if (_callState.value.isActive && _callState.value.isLiveMode) {
+                        endVoiceCall()
+                    }
+                }
+            }
+        )
+    }
+
+    private fun startOfflineCallListenLoop() {
+        if (!_callState.value.isActive || _callState.value.isLiveMode || _callState.value.isMuted) {
+            return
+        }
+        _callState.value = _callState.value.copy(
+            phase = CallPhase.LISTENING,
+            errorMessage = null
+        )
+        speechInput.startListening { spoken ->
+            if (!_callState.value.isActive || _callState.value.isLiveMode) return@startListening
+            _callState.value = _callState.value.copy(
+                phase = CallPhase.THINKING,
+                userTranscript = spoken,
+                assistantTranscript = ""
+            )
+            handleOfflineCallTurn(spoken)
+        }
+    }
+
+    private fun handleOfflineCallTurn(spokenText: String) {
+        generationJob?.cancel()
+        generationJob = viewModelScope.launch {
+            try {
+                val persona = _activePersona.value
+                val mode = _networkMode.value
+                val autoResearch = _autoResearch.value
+                val isOnline = networkMonitor.isOnline()
+
+                val sessionId = _currentSessionId.value ?: run {
+                    val created = repository.createSession(
+                        title = spokenText.take(48),
+                        personaId = persona.id
+                    )
+                    _currentSessionId.value = created
+                    created
+                }
+                val history = repository.getMessagesOnce(sessionId)
+                repository.addMessage(sessionId, "user", spokenText, "user")
+                val activeModel = _activeModelId.value?.let { repository.getModelById(it) }
+
+                val result = hybridEngine.generateReply(
+                    prompt = spokenText,
+                    history = history,
+                    persona = persona,
+                    networkMode = mode,
+                    autoResearch = autoResearch,
+                    isOnline = isOnline,
+                    activeModel = activeModel,
+                    forceOnlineResearch = false,
+                    onStatus = { _ -> },
+                    onStreamDelta = { delta ->
+                        if (_callState.value.isActive && !_callState.value.isLiveMode) {
+                            _callState.value = _callState.value.copy(assistantTranscript = delta)
+                        }
+                    }
+                )
+
+                result.fold(
+                    onSuccess = { reply ->
+                        val msgId = repository.addMessage(
+                            sessionId = sessionId,
+                            role = "assistant",
+                            content = reply.text,
+                            source = reply.source,
+                            sourceDetail = reply.sourceDetail
+                        )
+                        if (!_callState.value.isActive || _callState.value.isLiveMode) return@fold
+                        _callState.value = _callState.value.copy(
+                            phase = CallPhase.SPEAKING,
+                            assistantTranscript = reply.text
+                        )
+                        val useGemini = _voiceEngineMode.value == VoiceEngineMode.GEMINI_TTS &&
+                            mode != NetworkMode.OFFLINE_ONLY
+                        speechOutput.speak(
+                            text = reply.text,
+                            rate = _speechRate.value,
+                            pitch = _speechPitch.value,
+                            messageId = msgId,
+                            useGeminiVoice = useGemini,
+                            geminiVoiceName = _selectedGeminiVoiceName.value,
+                            systemVoiceName = _selectedSystemVoiceName.value,
+                            isOnline = isOnline,
+                            onFinished = {
+                                if (_callState.value.isActive && !_callState.value.isLiveMode && !_callState.value.isMuted) {
+                                    offlineRestartJob?.cancel()
+                                    offlineRestartJob = viewModelScope.launch {
+                                        delay(350L)
+                                        startOfflineCallListenLoop()
+                                    }
+                                }
+                            }
+                        )
+                    },
+                    onFailure = { error ->
+                        if (!_callState.value.isActive) return@fold
+                        _callState.value = _callState.value.copy(
+                            phase = CallPhase.ERROR,
+                            errorMessage = error.localizedMessage ?: "Antwort konnte nicht erstellt werden."
+                        )
+                    }
+                )
+            } catch (e: CancellationException) {
+                throw e
+            }
+        }
+    }
+
+    fun toggleCallMute() {
+        val current = _callState.value
+        if (!current.isActive) return
+        val nextMuted = !current.isMuted
+        _callState.value = current.copy(isMuted = nextMuted)
+        if (!current.isLiveMode) {
+            if (nextMuted) {
+                offlineRestartJob?.cancel()
+                speechInput.stopListening()
+                speechOutput.stop()
+            } else {
+                startOfflineCallListenLoop()
+            }
+        }
+    }
+
+    fun toggleCallSubtitles() {
+        val current = _callState.value
+        _callState.value = current.copy(showSubtitles = !current.showSubtitles)
+    }
+
+    fun switchCallMode(useLive: Boolean) {
+        if (!_callState.value.isActive) return
+        startVoiceCall(preferLive = useLive)
+    }
+
+    fun endVoiceCall() {
+        callTimerJob?.cancel()
+        callTimerJob = null
+        offlineRestartJob?.cancel()
+        offlineRestartJob = null
+        liveCallManager.stopCall()
+        speechInput.stopListening()
+        speechOutput.stop()
+        _callState.value = CallUiState(
+            isActive = false,
+            showSubtitles = _callState.value.showSubtitles
+        )
+    }
+
+    fun dismissError() {
+        _errorMessage.value = null
+        speechInput.clearError()
+    }
+
+    fun dismissImportFeedback() {
+        _importFeedback.value = null
+    }
+
+    fun sendMessage(rawText: String = _composerText.value, forceOnline: Boolean = _forceNextOnlineResearch.value) {
+        val text = rawText.trim()
+        if (text.isBlank() || _isGenerating.value) return
+
+        speechOutput.stop()
+        _composerText.value = ""
+        _forceNextOnlineResearch.value = false
+        _errorMessage.value = null
+        _isGenerating.value = true
+        _streamingText.value = ""
+        _engineStatusLabel.value = "Denkt nach…"
+
+        val persona = _activePersona.value
+        val mode = _networkMode.value
+        val autoResearch = _autoResearch.value
+        val isOnline = networkMonitor.isOnline()
+
+        generationJob?.cancel()
+        generationJob = viewModelScope.launch {
+            try {
+                val sessionId = _currentSessionId.value ?: run {
+                    val created = repository.createSession(
+                        title = text.take(48),
+                        personaId = persona.id
+                    )
+                    _currentSessionId.value = created
+                    created
+                }
+
+                val existingHistory = repository.getMessagesOnce(sessionId)
+                repository.addMessage(
+                    sessionId = sessionId,
+                    role = "user",
+                    content = text,
+                    source = "user"
+                )
+                if (existingHistory.isEmpty()) {
+                    repository.updateSessionTitle(sessionId, text.take(48))
+                }
+
+                val activeModel = _activeModelId.value?.let { repository.getModelById(it) }
+
+                val result = hybridEngine.generateReply(
+                    prompt = text,
+                    history = existingHistory,
+                    persona = persona,
+                    networkMode = mode,
+                    autoResearch = autoResearch,
+                    isOnline = isOnline,
+                    activeModel = activeModel,
+                    forceOnlineResearch = forceOnline,
+                    onStatus = { status -> _engineStatusLabel.value = status },
+                    onStreamDelta = { delta -> _streamingText.value = delta }
+                )
+
+                result.fold(
+                    onSuccess = { reply ->
+                        val msgId = repository.addMessage(
+                            sessionId = sessionId,
+                            role = "assistant",
+                            content = reply.text,
+                            source = reply.source,
+                            sourceDetail = reply.sourceDetail
+                        )
+                        _streamingText.value = ""
+                        if (reply.source == "online" || reply.source == "wikipedia") {
+                            showTransientBanner("Recherche fertig · Wieder offline")
+                        }
+                        if (_autoSpeak.value) {
+                            speakText(reply.text, messageId = msgId)
+                        }
+                    },
+                    onFailure = { error ->
+                        Log.e(TAG, "Hybrid generation failed", error)
+                        _errorMessage.value = error.localizedMessage
+                            ?: "Es ist ein Fehler bei der Antwort-Erstellung aufgetreten."
+                    }
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Unexpected chat error", e)
+                _errorMessage.value = e.localizedMessage ?: "Unbekannter Fehler."
+            } finally {
+                _isGenerating.value = false
+                _engineStatusLabel.value = null
+            }
+        }
+    }
+
+    fun importLocalModel(uri: Uri) {
+        if (_isImportingModel.value) return
+        _isImportingModel.value = true
+        _importFeedback.value = null
+        viewModelScope.launch {
+            when (val res = repository.importModelFromUri(uri)) {
+                is ModelImportResult.Success -> {
+                    _activeModelId.value = res.model.id
+                    prefs.activeModelId = res.model.id
+                    _importFeedback.value = "Modell „${res.model.displayName}“ importiert und aktiviert."
+                }
+                is ModelImportResult.Error -> {
+                    _importFeedback.value = res.message
+                }
+            }
+            _isImportingModel.value = false
+        }
+    }
+
+    fun toggleActiveModel(model: LocalModelEntity) {
+        if (_activeModelId.value == model.id) {
+            _activeModelId.value = null
+            prefs.activeModelId = null
+            viewModelScope.launch { localEngine.unload() }
+        } else {
+            _activeModelId.value = model.id
+            prefs.activeModelId = model.id
+            showTransientBanner("Aktiv: ${model.displayName}")
+        }
+    }
+
+    fun unloadLocalEngine() {
+        viewModelScope.launch {
+            localEngine.unload()
+            showTransientBanner("Arbeitsspeicher freigegeben")
+        }
+    }
+
+    fun deleteModel(model: LocalModelEntity) {
+        viewModelScope.launch {
+            if (_activeModelId.value == model.id) {
+                localEngine.unload()
+                _activeModelId.value = null
+                prefs.activeModelId = null
+            }
+            repository.deleteModel(model)
+            _importFeedback.value = "Modell „${model.displayName}“ entfernt."
+        }
+    }
+
+    private fun showTransientBanner(message: String) {
+        bannerJob?.cancel()
+        bannerJob = viewModelScope.launch {
+            _transientStatusBanner.value = message
+            delay(3000L)
+            _transientStatusBanner.value = null
+        }
+    }
+
+    override fun onCleared() {
+        generationJob?.cancel()
+        bannerJob?.cancel()
+        callTimerJob?.cancel()
+        offlineRestartJob?.cancel()
+        liveCallManager.release()
+        speechInput.release()
+        speechOutput.release()
+        viewModelScope.launch { localEngine.unload() }
+        super.onCleared()
+    }
+
+    private data class NavChatBundle(
+        val tab: AppDestination,
+        val sessions: List<ChatSessionEntity>,
+        val sessionId: Long?,
+        val messages: List<ChatMessageEntity>,
+        val composer: String
+    )
+
+    private data class PrefsBundle(
+        val networkMode: NetworkMode,
+        val themeMode: ThemeMode,
+        val persona: ChatPersona,
+        val autoSpeak: Boolean,
+        val autoResearch: Boolean
+    )
+
+    private data class VoiceBundle(
+        val rate: Float,
+        val pitch: Float,
+        val inputState: SpeechInputState,
+        val isSpeaking: Boolean,
+        val speakingMessageId: Long?
+    )
+
+    private data class VoiceLibraryBundle(
+        val voices: List<DeviceVoiceInfo>,
+        val previewKey: String?,
+        val loadKey: String?,
+        val error: String?
+    )
+
+    private data class GenBundle(
+        val isGenerating: Boolean,
+        val streamingText: String,
+        val engineStatus: String?,
+        val banner: String?,
+        val error: String?
+    )
+
+    private data class ModelBundle(
+        val models: List<LocalModelEntity>,
+        val activeId: Long?,
+        val loadedId: Long?,
+        val loading: Boolean,
+        val importing: Boolean
+    )
+
+    companion object {
+        private const val TAG = "StimmKiViewModel"
+    }
+}
