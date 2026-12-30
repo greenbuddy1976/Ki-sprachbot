@@ -54,6 +54,7 @@ private class ModelStoreException(message: String) : Exception(message)
 class OfflineModelStore(
     private val filesDir: File,
     private val scope: CoroutineScope,
+    private val openAsset: (String) -> InputStream,
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -71,7 +72,24 @@ class OfflineModelStore(
     fun whisperDir(model: WhisperModel) = File(whisperRoot, model.id)
 
     // sherpa-onnx aborts the whole process on missing files, so always check this before loading.
-    fun isInstalled(voice: PiperVoice): Boolean = isCompleteVoice(voiceDir(voice), voice)
+    fun isInstalled(voice: PiperVoice): Boolean = voice.isBuiltIn || isCompleteVoice(voiceDir(voice), voice)
+
+    /** Returns the folder of an installed voice. A built-in voice is copied there first, as sherpa-onnx needs files. */
+    @Synchronized
+    fun prepare(voice: PiperVoice): File {
+        val target = voiceDir(voice)
+        if (!voice.isBuiltIn || isCompleteVoice(target, voice)) return target
+        val temp = File(voicesDir, "${voice.folderName}.copying")
+        temp.deleteRecursively()
+        for (name in OfflineSpeechCatalog.builtInFiles) {
+            val out = File(temp, name)
+            out.parentFile?.mkdirs()
+            openAsset("voices/${voice.folderName}/$name").use { input -> out.outputStream().use { input.copyTo(it) } }
+        }
+        target.deleteRecursively()
+        if (!temp.renameTo(target)) throw IOException("Cannot move $temp to $target")
+        return target
+    }
 
     fun isInstalled(model: WhisperModel): Boolean =
         model.files.all { File(whisperDir(model), it.name).length() == it.sizeBytes }
@@ -298,7 +316,7 @@ class OfflineModelStore(
     private fun refreshInstalled() = _state.update { it.copy(installed = findInstalled()) }
 
     private fun findInstalled(): Set<String> =
-        OfflineSpeechCatalog.piperVoices.filter(::isInstalled).map { it.id }.toSet() +
+        (OfflineSpeechCatalog.builtInVoices + OfflineSpeechCatalog.piperVoices).filter(::isInstalled).map { it.id }.toSet() +
             OfflineSpeechCatalog.whisperModels.filter(::isInstalled).map { it.id }
 
     companion object {

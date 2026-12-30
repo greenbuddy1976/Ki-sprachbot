@@ -17,7 +17,6 @@ enum class ThemeMode {
 }
 
 enum class VoiceEngineMode {
-    GEMINI_TTS,
     SYSTEM,
     PIPER
 }
@@ -126,13 +125,9 @@ class AppPreferences(context: Context) {
 
     var voiceEngineMode: VoiceEngineMode
         get() = runCatching {
-            VoiceEngineMode.valueOf(prefs.getString(KEY_VOICE_ENGINE_MODE, VoiceEngineMode.GEMINI_TTS.name)!!)
-        }.getOrDefault(VoiceEngineMode.GEMINI_TTS)
+            VoiceEngineMode.valueOf(prefs.getString(KEY_VOICE_ENGINE_MODE, VoiceEngineMode.PIPER.name)!!)
+        }.getOrDefault(VoiceEngineMode.PIPER)
         set(value) = prefs.edit().putString(KEY_VOICE_ENGINE_MODE, value.name).apply()
-
-    var selectedGeminiVoiceName: String
-        get() = prefs.getString(KEY_GEMINI_VOICE, "Aoede") ?: "Aoede"
-        set(value) = prefs.edit().putString(KEY_GEMINI_VOICE, value).apply()
 
     var selectedSystemVoiceName: String?
         get() = prefs.getString(KEY_SYSTEM_VOICE, null)?.takeIf { it.isNotBlank() }
@@ -154,7 +149,16 @@ class AppPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_LARGE_TEXT, false)
         set(value) = prefs.edit().putBoolean(KEY_LARGE_TEXT, value).apply()
 
+    /** Switches installations from before the built-in voices to them once; later choices are kept. */
+    fun useBuiltInVoiceOnce() {
+        if (prefs.getBoolean(KEY_BUILT_IN_VOICE_USED, false)) return
+        voiceEngineMode = VoiceEngineMode.PIPER
+        selectedPiperVoiceId = OfflineSpeechCatalog.DEFAULT_VOICE_ID
+        prefs.edit().putBoolean(KEY_BUILT_IN_VOICE_USED, true).apply()
+    }
+
     companion object {
+        private const val KEY_BUILT_IN_VOICE_USED = "built_in_voice_used"
         private const val KEY_NETWORK_MODE = "network_mode"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_PERSONA = "active_persona"
@@ -164,7 +168,6 @@ class AppPreferences(context: Context) {
         private const val KEY_SPEECH_PITCH = "speech_pitch"
         private const val KEY_ACTIVE_MODEL_ID = "active_model_id"
         private const val KEY_VOICE_ENGINE_MODE = "voice_engine_mode"
-        private const val KEY_GEMINI_VOICE = "selected_gemini_voice"
         private const val KEY_SYSTEM_VOICE = "selected_system_voice"
         private const val KEY_PIPER_VOICE = "selected_piper_voice"
         private const val KEY_WHISPER_MODEL = "selected_whisper_model"

@@ -19,6 +19,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
@@ -77,7 +79,14 @@ internal val BigTitle = TextStyle(fontSize = 26.sp, lineHeight = 32.sp, fontWeig
 internal val BigText = TextStyle(fontSize = 20.sp, lineHeight = 28.sp)
 internal val BigButtonText = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
 
-fun LazyListScope.offlineSpeechSections(state: StimmKiUiState, actions: OfflineSpeechActions) {
+/** [moreVoices] are further voices that only show while the user has opened them. */
+fun LazyListScope.offlineSpeechSections(
+    state: StimmKiUiState,
+    actions: OfflineSpeechActions,
+    showMoreVoices: Boolean,
+    onToggleMoreVoices: () -> Unit,
+    moreVoices: LazyListScope.() -> Unit = {}
+) {
     val models = state.offlineModels
 
     item(key = "offline_voices_header") {
@@ -90,29 +99,19 @@ fun LazyListScope.offlineSpeechSections(state: StimmKiUiState, actions: OfflineS
     if (models.error != null) {
         item(key = "offline_models_error") { ErrorCard(models.error, actions.onDismissError) }
     }
-    items(OfflineSpeechCatalog.piperVoices, key = { "piper_${it.id}" }) { voice ->
-        val previewKey = "piper:${voice.id}"
-        ModelCard(
-            id = voice.id,
-            title = voice.displayName,
-            description = voice.description,
-            downloadBytes = voice.downloadBytes,
-            isInstalled = voice.id in models.installed,
-            isActive = state.voiceEngineMode == VoiceEngineMode.PIPER && state.selectedPiperVoiceId == voice.id,
-            progress = models.downloads[voice.id],
-            onDownload = { actions.onDownloadVoice(voice) },
-            onCancel = { actions.onCancelDownload(voice.id) },
-            onSelect = { actions.onSelectVoice(voice) },
-            onDelete = { actions.onDeleteVoice(voice) }
-        ) {
-            val isPlaying = state.previewingVoiceKey == previewKey || state.loadingVoiceKey == previewKey
-            BigOutlinedButton(
-                text = stringResource(if (isPlaying) R.string.voices_stop else R.string.voices_preview),
-                icon = if (isPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow,
-                onClick = { actions.onPreviewVoice(voice) },
-                testTag = "preview_${voice.id}"
-            )
-        }
+    voiceCards(OfflineSpeechCatalog.builtInVoices, state, actions)
+
+    item(key = "more_voices_toggle") {
+        BigOutlinedButton(
+            text = stringResource(if (showMoreVoices) R.string.offline_voices_less else R.string.offline_voices_more),
+            icon = if (showMoreVoices) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+            onClick = onToggleMoreVoices,
+            testTag = "more_voices_toggle"
+        )
+    }
+    if (showMoreVoices) {
+        voiceCards(OfflineSpeechCatalog.piperVoices, state, actions)
+        moreVoices()
     }
 
     item(key = "whisper_header") {
@@ -146,6 +145,38 @@ fun LazyListScope.offlineSpeechSections(state: StimmKiUiState, actions: OfflineS
                     testTag = "whisper_off_${model.id}"
                 )
             }
+        }
+    }
+}
+
+private fun LazyListScope.voiceCards(
+    voices: List<PiperVoice>,
+    state: StimmKiUiState,
+    actions: OfflineSpeechActions
+) {
+    val models = state.offlineModels
+    items(voices, key = { "piper_${it.id}" }) { voice ->
+        val previewKey = "piper:${voice.id}"
+        ModelCard(
+            id = voice.id,
+            title = voice.displayName,
+            description = voice.description,
+            downloadBytes = voice.downloadBytes,
+            isInstalled = voice.id in models.installed,
+            isActive = state.voiceEngineMode == VoiceEngineMode.PIPER && state.selectedPiperVoiceId == voice.id,
+            progress = models.downloads[voice.id],
+            onDownload = { actions.onDownloadVoice(voice) },
+            onCancel = { actions.onCancelDownload(voice.id) },
+            onSelect = { actions.onSelectVoice(voice) },
+            onDelete = if (voice.isBuiltIn) null else ({ actions.onDeleteVoice(voice) })
+        ) {
+            val isPlaying = state.previewingVoiceKey == previewKey || state.loadingVoiceKey == previewKey
+            BigOutlinedButton(
+                text = stringResource(if (isPlaying) R.string.voices_stop else R.string.voices_preview),
+                icon = if (isPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                onClick = { actions.onPreviewVoice(voice) },
+                testTag = "preview_${voice.id}"
+            )
         }
     }
 }
@@ -186,7 +217,7 @@ internal fun ModelCard(
     onDownload: () -> Unit,
     onCancel: () -> Unit,
     onSelect: () -> Unit,
-    onDelete: () -> Unit,
+    onDelete: (() -> Unit)?,
     warning: String? = null,
     extraButtons: @Composable () -> Unit
 ) {
@@ -225,18 +256,20 @@ internal fun ModelCard(
                         )
                     }
                     extraButtons()
-                    BigOutlinedButton(
-                        text = stringResource(R.string.offline_delete),
-                        icon = Icons.Filled.Delete,
-                        onClick = { confirmDelete = true },
-                        testTag = "delete_$id"
-                    )
+                    if (onDelete != null) {
+                        BigOutlinedButton(
+                            text = stringResource(R.string.offline_delete),
+                            icon = Icons.Filled.Delete,
+                            onClick = { confirmDelete = true },
+                            testTag = "delete_$id"
+                        )
+                    }
                 }
             }
         }
     }
 
-    if (confirmDelete) {
+    if (confirmDelete && onDelete != null) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text(stringResource(R.string.offline_delete_question, title), style = BigTitle, color = MaterialTheme.colorScheme.primary) },

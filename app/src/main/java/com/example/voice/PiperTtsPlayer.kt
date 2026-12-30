@@ -33,14 +33,14 @@ class PiperTtsPlayer {
     /** Returns after the last word was played. */
     suspend fun speak(
         voice: PiperVoice,
-        voiceDir: File,
+        prepareVoice: () -> File,
         text: String,
         rate: Float,
         pitch: Float,
         onPlaybackStart: () -> Unit
     ) = withContext(dispatcher) {
         val job = coroutineContext.job
-        val tts = loadEngine(voice, voiceDir)
+        val tts = loadEngine(voice, prepareVoice())
         job.ensureActive()
         val sampleRate = tts.sampleRate()
         val track = createTrack(sampleRate, pitch)
@@ -49,7 +49,7 @@ class PiperTtsPlayer {
             track.play()
             var written = 0L
             // Called once per sentence, so long answers start playing quickly. 0 stops synthesis.
-            tts.generateWithCallback(text = text, sid = 0, speed = rate) { samples ->
+            tts.generateWithCallback(text = text, sid = voice.speakerId, speed = rate) { samples ->
                 if (written == 0L) onPlaybackStart()
                 var offset = 0
                 while (offset < samples.size && job.isActive) {

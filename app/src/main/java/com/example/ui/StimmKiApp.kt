@@ -47,6 +47,7 @@ import com.example.ui.screens.ModelsScreen
 import com.example.ui.screens.OfflineSpeechActions
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.VoicesScreen
+import com.example.voice.OfflineSpeechCatalog
 
 @Composable
 fun StimmKiApp(
@@ -173,8 +174,6 @@ fun StimmKiApp(
 
                         AppDestination.VOICES -> VoicesScreen(
                             state = state,
-                            onSelectGeminiVoice = viewModel::selectGeminiVoice,
-                            onPreviewGeminiVoice = viewModel::previewGeminiVoice,
                             onSelectSystemVoice = viewModel::selectSystemVoice,
                             onPreviewSystemVoice = viewModel::previewSystemVoice,
                             offlineSpeechActions = OfflineSpeechActions(
@@ -235,8 +234,8 @@ fun StimmKiApp(
             enter = fadeIn(),
             exit = fadeOut()
         ) {
-            val voiceLabel = if (state.voiceEngineMode == VoiceEngineMode.GEMINI_TTS) {
-                state.selectedGeminiVoiceName
+            val voiceLabel = if (state.voiceEngineMode == VoiceEngineMode.PIPER) {
+                OfflineSpeechCatalog.voice(state.selectedPiperVoiceId)?.displayName ?: "Offline-Stimme"
             } else {
                 "Offline-Stimme"
             }

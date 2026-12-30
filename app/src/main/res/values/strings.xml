@@ -122,11 +122,8 @@
     <string name="voices_title">Stimmen</string>
     <string name="voices_subtitle">Hör dir Stimmen kurz an und wähle deinen Favoriten.</string>
     <string name="voices_active_card_label">Aktive Stimme</string>
-    <string name="voices_active_gemini">Gemini KI · %1$s</string>
     <string name="voices_active_system">Offline · %1$s</string>
     <string name="voices_active_system_default">Offline · Geräte-Standard</string>
-    <string name="voices_section_gemini">Natürliche KI-Stimmen (Gemini)</string>
-    <string name="voices_section_gemini_hint">Sehr natürliche Sprachmelodie über Firebase AI Logic (braucht kurz Internet, kein API-Key nötig). Offline springt automatisch deine Systemstimme ein.</string>
     <string name="voices_section_device">Offline-Stimmen auf deinem Gerät</string>
     <string name="voices_section_device_hint">Direkt von deinem Samsung Fold / Tab S8 Ultra – kostenlos und 100 % ohne Internet.</string>
     <string name="voices_device_empty">Keine deutschen Systemstimmen gefunden. Öffne die Android-Spracheinstellungen, um ein deutsches Sprachpaket herunterzuladen.</string>
@@ -137,7 +134,6 @@
     <string name="voices_select">Wählen</string>
     <string name="voices_info_title">Gut zu wissen</string>
     <string name="voices_info_body">Ein Stimmmodell (TTS) liest Antworten nur vor – es denkt nicht selbst. Deshalb kombinierst du hier deine Lieblingsstimme frei mit deinem lokalen Chat-Modell oder der Online-Recherche.</string>
-    <string name="voices_error_offline">Für die Vorschau einer Gemini-KI-Stimme brauchst du kurz Internet. Offline kannst du direkt alle Stimmen auf deinem Gerät probehören.</string>
     <string name="voices_refresh">Aktualisieren</string>
 
     <!-- Live Phone Call Mode -->
@@ -162,8 +158,10 @@
     <string name="settings_large_text">Große Schrift (Sehhilfe)</string>
     <string name="settings_large_text_desc">Vergrößert alle Texte in der App deutlich für besseres Lesen bei Sehschwäche.</string>
     <!-- Offline Piper voices and Whisper speech recognition -->
-    <string name="offline_voices_title">Weibliche Stimmen ohne Internet</string>
-    <string name="offline_voices_hint">Einmal herunterladen, danach liest dir die Stimme alles ohne Internet vor.</string>
+    <string name="offline_voices_title">Deine Stimmen</string>
+    <string name="offline_voices_hint">Sind schon in der App. Sie lesen dir alles ohne Internet vor.</string>
+    <string name="offline_voices_more">Weitere Stimmen zeigen</string>
+    <string name="offline_voices_less">Weitere Stimmen einklappen</string>
     <string name="offline_download">Herunterladen (%1$d MB)</string>
     <string name="offline_use">Benutzen</string>
     <string name="offline_active">Wird benutzt</string>

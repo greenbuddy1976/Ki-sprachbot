@@ -1,6 +1,10 @@
 package com.example.ui
 
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -42,7 +46,10 @@ class OfflineSpeechSectionsTest {
   )
 
   private fun show(state: StimmKiUiState) = compose.setContent {
-    LazyColumn(Modifier.testTag("list")) { offlineSpeechSections(state, actions) }
+    var open by remember { mutableStateOf(false) }
+    LazyColumn(Modifier.testTag("list")) {
+      offlineSpeechSections(state, actions, showMoreVoices = open, onToggleMoreVoices = { open = !open })
+    }
   }
 
   private fun scrollTo(tag: String) =
@@ -51,6 +58,8 @@ class OfflineSpeechSectionsTest {
   @Test
   fun `large download buttons start the matching download`() {
     show(StimmKiUiState())
+    compose.onNodeWithTag("download_kerstin-low").assertDoesNotExist()
+    scrollTo("more_voices_toggle").performClick()
     scrollTo("download_kerstin-low").assertHeightIsAtLeast(76.dp).performClick()
     scrollTo("download_large-v3-turbo-german").assertHeightIsAtLeast(76.dp).performClick()
     assertEquals(listOf("kerstin-low"), downloadedVoices.map { it.id })
@@ -62,11 +71,12 @@ class OfflineSpeechSectionsTest {
     show(
       StimmKiUiState(
         voiceEngineMode = VoiceEngineMode.PIPER,
-        offlineModels = OfflineModelsState(installed = setOf("kerstin-low"))
+        offlineModels = OfflineModelsState(installed = setOf("klara", "jonas"))
       )
     )
-    scrollTo("preview_kerstin-low")
+    scrollTo("preview_klara")
     compose.onNodeWithText("Wird benutzt").assertExists()
-    compose.onNodeWithTag("download_kerstin-low").assertDoesNotExist()
+    compose.onNodeWithTag("download_klara").assertDoesNotExist()
+    compose.onNodeWithTag("delete_klara").assertDoesNotExist()
   }
 }

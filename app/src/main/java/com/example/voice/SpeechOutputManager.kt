@@ -26,7 +26,6 @@ class SpeechOutputManager(
 ) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val geminiPlayer = GeminiTtsPlayer(appContext)
     private val piperPlayer = PiperTtsPlayer()
 
     private var tts: TextToSpeech? = null
@@ -129,11 +128,8 @@ class SpeechOutputManager(
         rate: Float = 1.0f,
         pitch: Float = 1.0f,
         messageId: Long? = null,
-        useGeminiVoice: Boolean = false,
-        geminiVoiceName: String = "Aoede",
         systemVoiceName: String? = null,
         piperVoiceId: String? = null,
-        isOnline: Boolean = false,
         onFinished: (() -> Unit)? = null
     ) {
         stop()
@@ -151,42 +147,6 @@ class SpeechOutputManager(
                 previewKey = null,
                 loadingKey = "msg_${messageId ?: -1}"
             )
-        } else if (useGeminiVoice && isOnline) {
-            activeSpeechJob = scope.launch {
-                _isSpeaking.value = true
-                _speakingMessageId.value = messageId
-                _loadingVoiceKey.value = "msg_${messageId ?: -1}"
-                try {
-                    val result = geminiPlayer.synthesize(text = text, voiceName = geminiVoiceName)
-                    _loadingVoiceKey.value = null
-                    result.fold(
-                        onSuccess = { audio ->
-                            geminiPlayer.play(audio) {
-                                _isSpeaking.value = false
-                                _speakingMessageId.value = null
-                                val cb = pendingOnComplete
-                                pendingOnComplete = null
-                                cb?.let { scope.launch { it() } }
-                            }
-                        },
-                        onFailure = {
-                            // Graceful fallback to offline system voice so replies stay audible.
-                            _loadingVoiceKey.value = null
-                            speakWithSystemTts(
-                                text = text,
-                                rate = rate,
-                                pitch = pitch,
-                                messageId = messageId,
-                                voiceName = systemVoiceName,
-                                previewKey = null
-                            )
-                        }
-                    )
-                } catch (e: CancellationException) {
-                    _loadingVoiceKey.value = null
-                    throw e
-                }
-            }
         } else {
             speakWithSystemTts(
                 text = text,
@@ -196,58 +156,6 @@ class SpeechOutputManager(
                 voiceName = systemVoiceName,
                 previewKey = null
             )
-        }
-    }
-
-    fun previewGeminiVoice(
-        preset: GeminiVoicePreset,
-        isOnline: Boolean
-    ) {
-        val key = "gemini:${preset.voiceName}"
-        if (_previewingVoiceKey.value == key || _loadingVoiceKey.value == key) {
-            stop()
-            return
-        }
-        stop()
-        _voiceError.value = null
-
-        if (!isOnline) {
-            _voiceError.value = "Für die Vorschau einer Gemini-KI-Stimme brauchst du kurz Internet. Offline kannst du direkt alle Stimmen auf deinem Gerät probehören."
-            return
-        }
-
-        activeSpeechJob = scope.launch {
-            _loadingVoiceKey.value = key
-            try {
-                val result = geminiPlayer.synthesize(
-                    text = preset.sampleText,
-                    voiceName = preset.voiceName,
-                    cachePreviewKey = "preview_de_${preset.voiceName.lowercase(Locale.ROOT)}"
-                )
-                _loadingVoiceKey.value = null
-                result.fold(
-                    onSuccess = { audio ->
-                        _previewingVoiceKey.value = key
-                        _isSpeaking.value = true
-                        geminiPlayer.play(audio) {
-                            _isSpeaking.value = false
-                            if (_previewingVoiceKey.value == key) {
-                                _previewingVoiceKey.value = null
-                            }
-                        }
-                    },
-                    onFailure = { error ->
-                        _previewingVoiceKey.value = null
-                        _isSpeaking.value = false
-                        _voiceError.value = error.localizedMessage
-                            ?: "Vorschau für „${preset.displayName}“ konnte nicht geladen werden."
-                    }
-                )
-            } catch (e: CancellationException) {
-                _loadingVoiceKey.value = null
-                _previewingVoiceKey.value = null
-                throw e
-            }
         }
     }
 
@@ -309,8 +217,8 @@ class SpeechOutputManager(
         previewKey: String?,
         loadingKey: String
     ) {
-        val cleanText = cleanForSpeech(text)
-        if (cleanText.isBlank()) return
+        val cleanText = SpeechText.clean(text)
+        if (cleanText.isBlank()) return finishWithoutSpeech()
         activeSpeechJob = scope.launch {
             _isSpeaking.value = true
             _speakingMessageId.value = messageId
@@ -318,7 +226,7 @@ class SpeechOutputManager(
             try {
                 piperPlayer.speak(
                     voice = voice,
-                    voiceDir = modelStore.voiceDir(voice),
+                    prepareVoice = { modelStore.prepare(voice) },
                     text = cleanText,
                     rate = rate.coerceIn(0.7f, 1.5f),
                     pitch = pitch.coerceIn(0.8f, 1.3f),
@@ -345,7 +253,8 @@ class SpeechOutputManager(
                     _isSpeaking.value = false
                     _previewingVoiceKey.value = null
                     _voiceError.value = "Die Stimme „${voice.displayName}“ konnte nicht abgespielt werden. " +
-                        "Lösche sie und lade sie noch einmal herunter."
+                        if (voice.isBuiltIn) "Bitte prüfe, ob dein Handy noch freien Speicher hat."
+                        else "Lösche sie und lade sie noch einmal herunter."
                 } else {
                     // Keep replies audible with the voice of the device.
                     speakWithSystemTts(text, rate, pitch, messageId, voiceName = null, previewKey = null)
@@ -354,10 +263,12 @@ class SpeechOutputManager(
         }
     }
 
-    private fun cleanForSpeech(text: String): String = text
-        .replace(Regex("[*_#`]+"), "")
-        .replace(Regex("\\[([^]]+)]\\([^)]+\\)"), "$1")
-        .trim()
+    /** E.g. an answer that is only an emoji. A voice call waits for the end before it listens again. */
+    private fun finishWithoutSpeech() {
+        val cb = pendingOnComplete
+        pendingOnComplete = null
+        cb?.let { scope.launch { it() } }
+    }
 
     private fun speakWithSystemTts(
         text: String,
@@ -384,8 +295,8 @@ class SpeechOutputManager(
             engine.language = Locale.GERMAN
         }
 
-        val cleanText = cleanForSpeech(text)
-        if (cleanText.isBlank()) return
+        val cleanText = SpeechText.clean(text)
+        if (cleanText.isBlank()) return finishWithoutSpeech()
 
         engine.setSpeechRate(rate.coerceIn(0.7f, 1.5f))
         engine.setPitch(pitch.coerceIn(0.8f, 1.3f))
@@ -403,7 +314,6 @@ class SpeechOutputManager(
         pendingOnComplete = null
         activeSpeechJob?.cancel()
         activeSpeechJob = null
-        geminiPlayer.stop()
         piperPlayer.stop()
         runCatching { tts?.stop() }
         _isSpeaking.value = false

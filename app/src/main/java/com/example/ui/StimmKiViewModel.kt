@@ -32,7 +32,6 @@ import com.example.data.local.StimmKiDatabase
 import com.example.data.local.StimmKiRepository
 import com.example.voice.DeviceVoiceInfo
 import com.example.voice.GeminiLiveCallManager
-import com.example.voice.GeminiVoicePreset
 import com.example.voice.OfflineModelStore
 import com.example.voice.OfflineModelsState
 import com.example.voice.OfflineSpeechCatalog
@@ -104,8 +103,7 @@ data class StimmKiUiState(
     val autoResearch: Boolean = true,
     val speechRate: Float = 1.0f,
     val speechPitch: Float = 1.0f,
-    val voiceEngineMode: VoiceEngineMode = VoiceEngineMode.GEMINI_TTS,
-    val selectedGeminiVoiceName: String = "Aoede",
+    val voiceEngineMode: VoiceEngineMode = VoiceEngineMode.PIPER,
     val selectedSystemVoiceName: String? = null,
     val selectedPiperVoiceId: String = OfflineSpeechCatalog.DEFAULT_VOICE_ID,
     val selectedWhisperModelId: String? = null,
@@ -139,7 +137,7 @@ data class StimmKiUiState(
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class StimmKiViewModel(application: Application) : AndroidViewModel(application) {
-    private val prefs = AppPreferences(application)
+    private val prefs = AppPreferences(application).apply { useBuiltInVoiceOnce() }
     private val adultLock = AdultLock(application)
     private val _access = MutableStateFlow(currentAccess())
     private val db = StimmKiDatabase.getInstance(application)
@@ -151,7 +149,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
     private val hybridEngine = HybridChatEngine(
         localEngine, geminiEngine, wikipediaClient, WebResearch(wikipediaClient), VolunteerServer(), ::isGeminiAvailable
     )
-    private val modelStore = OfflineModelStore(application.filesDir, viewModelScope)
+    private val modelStore = OfflineModelStore(application.filesDir, viewModelScope, application.assets::open)
     private val speechInput = SpeechInputManager(application, modelStore).apply {
         whisperModelId = prefs.selectedWhisperModelId
     }
@@ -171,7 +169,6 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
     private val _speechRate = MutableStateFlow(prefs.speechRate)
     private val _speechPitch = MutableStateFlow(prefs.speechPitch)
     private val _voiceEngineMode = MutableStateFlow(prefs.voiceEngineMode)
-    private val _selectedGeminiVoiceName = MutableStateFlow(prefs.selectedGeminiVoiceName)
     private val _selectedSystemVoiceName = MutableStateFlow(prefs.selectedSystemVoiceName)
     private val _selectedPiperVoiceId = MutableStateFlow(prefs.selectedPiperVoiceId)
     private val _selectedWhisperModelId = MutableStateFlow(prefs.selectedWhisperModelId)
@@ -222,9 +219,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private val voiceSelectionFlow = combine(
-        combine(_voiceEngineMode, _selectedGeminiVoiceName, _selectedSystemVoiceName) { mode, gemini, system ->
-            Triple(mode, gemini, system)
-        },
+        combine(_voiceEngineMode, _selectedSystemVoiceName, ::Pair),
         combine(
             speechOutput.availableGermanVoices,
             speechOutput.previewingVoiceKey,
@@ -303,8 +298,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
             speechRate = voice.rate,
             speechPitch = voice.pitch,
             voiceEngineMode = voiceSel.first,
-            selectedGeminiVoiceName = voiceSel.second,
-            selectedSystemVoiceName = voiceSel.third,
+            selectedSystemVoiceName = voiceSel.second,
             availableGermanVoices = voiceLib.voices,
             previewingVoiceKey = voiceLib.previewKey,
             loadingVoiceKey = voiceLib.loadKey,
@@ -472,21 +466,6 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
         prefs.speechPitch = pitch
     }
 
-    fun selectGeminiVoice(preset: GeminiVoicePreset) {
-        _voiceEngineMode.value = VoiceEngineMode.GEMINI_TTS
-        _selectedGeminiVoiceName.value = preset.voiceName
-        prefs.voiceEngineMode = VoiceEngineMode.GEMINI_TTS
-        prefs.selectedGeminiVoiceName = preset.voiceName
-        showTransientBanner("Stimme aktiv: ${preset.displayName}")
-    }
-
-    fun previewGeminiVoice(preset: GeminiVoicePreset) {
-        speechOutput.previewGeminiVoice(
-            preset = preset,
-            isOnline = networkMonitor.isOnline()
-        )
-    }
-
     fun selectSystemVoice(voiceName: String?) {
         _voiceEngineMode.value = VoiceEngineMode.SYSTEM
         _selectedSystemVoiceName.value = voiceName
@@ -529,8 +508,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
         speechOutput.unloadPiper()
         modelStore.delete(voice)
         if (_voiceEngineMode.value == VoiceEngineMode.PIPER && _selectedPiperVoiceId.value == voice.id) {
-            _voiceEngineMode.value = VoiceEngineMode.SYSTEM
-            prefs.voiceEngineMode = VoiceEngineMode.SYSTEM
+            OfflineSpeechCatalog.voice(OfflineSpeechCatalog.DEFAULT_VOICE_ID)?.let(::selectPiperVoice)
         }
     }
 
@@ -580,18 +558,13 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun speakText(text: String, messageId: Long?, onFinished: (() -> Unit)? = null) {
-        val useGemini = _voiceEngineMode.value == VoiceEngineMode.GEMINI_TTS && isGeminiAvailable() &&
-            _networkMode.value != NetworkMode.OFFLINE_ONLY
         speechOutput.speak(
             text = text,
             rate = _speechRate.value,
             pitch = _speechPitch.value,
             messageId = messageId,
-            useGeminiVoice = useGemini,
-            geminiVoiceName = _selectedGeminiVoiceName.value,
             systemVoiceName = _selectedSystemVoiceName.value,
             piperVoiceId = activePiperVoiceId(),
-            isOnline = networkMonitor.isOnline(),
             onFinished = onFinished
         )
     }
@@ -708,7 +681,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
     private fun startGeminiLiveSession() {
         liveCallManager.startCall(
             persona = _activePersona.value,
-            voiceName = _selectedGeminiVoiceName.value,
+            voiceName = "Aoede",
             onConnected = {
                 viewModelScope.launch {
                     if (_callState.value.isActive && _callState.value.isLiveMode) {
