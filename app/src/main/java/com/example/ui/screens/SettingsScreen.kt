@@ -62,6 +62,7 @@ fun SettingsScreen(
     onSetSpeechPitch: (Float) -> Unit,
     onTestVoice: (String) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
+    onSetLargeTextMode: (Boolean) -> Unit,
     onClearAllChats: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -312,6 +313,33 @@ fun SettingsScreen(
                                 selected = state.themeMode == ThemeMode.LIGHT,
                                 onClick = { onSetThemeMode(ThemeMode.LIGHT) },
                                 label = { Text(stringResource(R.string.settings_theme_light)) }
+                            )
+                        }
+
+                        Spacer(Modifier.height(14.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Spacer(Modifier.height(12.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text(
+                                    text = stringResource(R.string.settings_large_text),
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_large_text_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = state.largeTextMode,
+                                onCheckedChange = onSetLargeTextMode,
+                                modifier = Modifier.testTag("large_text_switch")
                             )
                         }
                     }

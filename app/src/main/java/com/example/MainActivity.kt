@@ -5,7 +5,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.ThemeMode
@@ -33,11 +36,23 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.LIGHT -> false
             }
 
-            StimmKiTheme(darkTheme = darkTheme) {
-                StimmKiApp(
-                    state = state,
-                    viewModel = viewModel
+            val baseDensity = LocalDensity.current
+            val effectiveDensity = if (state.largeTextMode) {
+                Density(
+                    density = baseDensity.density,
+                    fontScale = (baseDensity.fontScale * 1.24f).coerceAtMost(1.8f)
                 )
+            } else {
+                baseDensity
+            }
+
+            CompositionLocalProvider(LocalDensity provides effectiveDensity) {
+                StimmKiTheme(darkTheme = darkTheme) {
+                    StimmKiApp(
+                        state = state,
+                        viewModel = viewModel
+                    )
+                }
             }
         }
     }

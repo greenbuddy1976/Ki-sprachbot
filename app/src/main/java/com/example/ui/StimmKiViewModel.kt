@@ -82,6 +82,7 @@ data class StimmKiUiState(
     val isOnline: Boolean = false,
     val networkMode: NetworkMode = NetworkMode.HYBRID,
     val themeMode: ThemeMode = ThemeMode.DARK,
+    val largeTextMode: Boolean = false,
     val activePersona: ChatPersona = ChatPersona.LISTENER,
     val autoSpeak: Boolean = true,
     val autoResearch: Boolean = true,
@@ -130,6 +131,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
     private val _forceNextOnlineResearch = MutableStateFlow(false)
     private val _networkMode = MutableStateFlow(prefs.networkMode)
     private val _themeMode = MutableStateFlow(prefs.themeMode)
+    private val _largeTextMode = MutableStateFlow(prefs.largeTextMode)
     private val _activePersona = MutableStateFlow(prefs.activePersona)
     private val _autoSpeak = MutableStateFlow(prefs.autoSpeak)
     private val _autoResearch = MutableStateFlow(prefs.autoResearch)
@@ -161,13 +163,12 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private val corePrefsFlow = combine(
-        _networkMode,
-        _themeMode,
+        combine(_networkMode, _themeMode, _largeTextMode) { mode, theme, large -> Triple(mode, theme, large) },
         _activePersona,
         _autoSpeak,
         _autoResearch
-    ) { mode, theme, persona, speak, research ->
-        PrefsBundle(mode, theme, persona, speak, research)
+    ) { coreTriple, persona, speak, research ->
+        PrefsBundle(coreTriple.first, coreTriple.second, coreTriple.third, persona, speak, research)
     }
 
     private val voicePrefsFlow = combine(
@@ -249,6 +250,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
             isOnline = extra.third,
             networkMode = core.networkMode,
             themeMode = core.themeMode,
+            largeTextMode = core.largeTextMode,
             activePersona = core.persona,
             autoSpeak = core.autoSpeak,
             autoResearch = core.autoResearch,
@@ -361,6 +363,11 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
     fun setThemeMode(mode: ThemeMode) {
         _themeMode.value = mode
         prefs.themeMode = mode
+    }
+
+    fun setLargeTextMode(enabled: Boolean) {
+        _largeTextMode.value = enabled
+        prefs.largeTextMode = enabled
     }
 
     fun setAutoSpeak(enabled: Boolean) {
@@ -876,6 +883,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
     private data class PrefsBundle(
         val networkMode: NetworkMode,
         val themeMode: ThemeMode,
+        val largeTextMode: Boolean,
         val persona: ChatPersona,
         val autoSpeak: Boolean,
         val autoResearch: Boolean

@@ -158,4 +158,8 @@
     <string name="call_switch_offline">Auf Offline-Freisprechen wechseln</string>
     <string name="call_hint_live">Wie ein echtes Telefonat – du kannst jederzeit dazwischenreden.</string>
     <string name="call_hint_offline">Automatische Gesprächsschleife ohne Tippen. Nach jeder Antwort hört StimmKI wieder zu.</string>
+
+    <!-- Accessibility -->
+    <string name="settings_large_text">Große Schrift (Sehhilfe)</string>
+    <string name="settings_large_text_desc">Vergrößert alle Texte in der App deutlich für besseres Lesen bei Sehschwäche.</string>
 </resources>

@@ -196,6 +196,7 @@ fun StimmKiApp(
                             onSetSpeechPitch = viewModel::setSpeechPitch,
                             onTestVoice = viewModel::testVoice,
                             onSetThemeMode = viewModel::setThemeMode,
+                            onSetLargeTextMode = viewModel::setLargeTextMode,
                             onClearAllChats = viewModel::clearAllSessions
                         )
                     }
