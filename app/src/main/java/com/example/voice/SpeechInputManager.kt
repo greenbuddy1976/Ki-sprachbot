@@ -109,7 +109,15 @@ class SpeechInputManager(
                         "Spracherkennung benötigt ggf. ein Offline-Sprachpaket oder kurz Internet."
                     else -> null
                 }
-                _state.value = SpeechInputState(isListening = false, errorMessage = msg)
+                val nothingHeard = error == SpeechRecognizer.ERROR_NO_MATCH ||
+                    error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                if (nothingHeard && onNothingHeard != null) {
+                    // In a hands-free call silence is normal, so simply listen again.
+                    _state.value = SpeechInputState()
+                    onNothingHeard()
+                } else {
+                    _state.value = SpeechInputState(isListening = false, errorMessage = msg)
+                }
             }
 
             override fun onResults(results: Bundle?) {

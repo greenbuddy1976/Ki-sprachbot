@@ -167,7 +167,8 @@ fun StimmKiApp(
                             onSelectSession = viewModel::selectSession,
                             onDeleteSession = viewModel::deleteSession,
                             onOpenModels = { viewModel.selectTab(AppDestination.MODELS) },
-                            onDismissError = viewModel::dismissError
+                            onDismissError = viewModel::dismissError,
+                            onAnswerResearch = viewModel::answerResearchQuestion
                         )
 
                         AppDestination.VOICES -> VoicesScreen(
@@ -245,9 +246,12 @@ fun StimmKiApp(
             }
             CallOverlay(
                 callState = state.callState,
+                researchQuestion = state.researchQuestion,
+                onAnswerResearch = viewModel::answerResearchQuestion,
                 voiceLabel = voiceLabel,
                 personaLabel = personaLabel,
-                canUseLiveMode = state.isOnline && state.networkMode != NetworkMode.OFFLINE_ONLY,
+                canUseLiveMode = state.isOnline && state.networkMode != NetworkMode.OFFLINE_ONLY &&
+                    viewModel.isGeminiAvailable(),
                 onHangUp = viewModel::endVoiceCall,
                 onToggleMute = viewModel::toggleCallMute,
                 onToggleSubtitles = viewModel::toggleCallSubtitles,

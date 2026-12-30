@@ -20,11 +20,11 @@
 
     <!-- Network Modes -->
     <string name="mode_hybrid">Hybrid</string>
-    <string name="mode_hybrid_desc">Lokal zuerst – bei Unsicherheit oder aktuellen Fragen automatisch online recherchieren.</string>
+    <string name="mode_hybrid_desc">Dein Modell antwortet auf dem Gerät. Muss es etwas nachschauen, fragt es dich vorher.</string>
     <string name="mode_offline_only">Nur Offline</string>
     <string name="mode_offline_desc">Keine Anfragen ins Internet. Nutzt ausschließlich dein lokales On-Device-Modell.</string>
     <string name="mode_online">Online</string>
-    <string name="mode_online_desc">Nutzt direkt Gemini über Firebase AI Logic inkl. Wikipedia-Kontext für schnelle Antworten.</string>
+    <string name="mode_online_desc">Nutzt Gemini, wenn es eingerichtet ist. Sonst antwortet dein Modell auf dem Gerät.</string>
 
     <!-- Chat Screen -->
     <string name="chat_new">Neuer Chat</string>
@@ -43,7 +43,7 @@
     <string name="chat_welcome_title">Schön, dass du da bist.</string>
     <string name="chat_welcome_subtitle">Sprich oder schreib ganz entspannt über alles – Alltag, Technik, Gedanken oder ein lockeres Rollenspiel. Bei aktuellen Fragen recherchiert StimmKI auf Wunsch automatisch online und kehrt danach wieder in den Offline-Status zurück.</string>
     <string name="chat_empty_no_model_title">Lokal noch kein Modell aktiv</string>
-    <string name="chat_empty_no_model_body">Im Hybrid-Modus beantwortet StimmKI deine Fragen über Gemini (Firebase AI Logic) inkl. Recherche-Kontext. Für 100 % Offline-Antworten kannst du im Tab „Modelle“ jederzeit eine kompatible lokale .task- oder .bin-Modelldatei importieren.</string>
+    <string name="chat_empty_no_model_body">Lade im Tab „Modelle“ ein Modell herunter. Danach redest du ohne Anmeldung und ohne Internet mit StimmKI.</string>
     <string name="chat_go_to_models">Modelle verwalten</string>
     <string name="chat_source_local">Lokal auf dem Gerät</string>
     <string name="chat_source_online">Online recherchiert</string>
@@ -52,7 +52,7 @@
     <string name="chat_mic_permission_body">Für die Spracheingabe braucht StimmKI Zugriff auf das Mikrofon. Du kannst ansonsten auch einfach schreiben.</string>
     <string name="chat_mic_permission_action">Freigeben</string>
     <string name="chat_copied_toast">Antwort kopiert</string>
-    <string name="chat_error_offline_no_model">Du bist offline (oder im Modus „Nur Offline“), aber es ist noch kein lokales .task-/.bin-Modell importiert. Wechsle auf „Hybrid“ oder importiere im Tab „Modelle“ eine reguläre Modelldatei.</string>
+    <string name="chat_error_offline_no_model">Es ist noch kein Modell geladen. Lade im Tab „Modelle“ zuerst eines herunter.</string>
     <string name="chat_error_no_internet">Keine Internetverbindung verfügbar. Verbinde dich kurz für die Online-Recherche oder nutze ein lokales Modell.</string>
 
     <!-- Starter Prompts -->
@@ -91,8 +91,8 @@
     <string name="models_unload_engine">Arbeitsspeicher freigeben</string>
     <string name="models_engine_loaded">Engine im RAM geladen</string>
     <string name="models_engine_idle">Wird bei Bedarf geladen</string>
-    <string name="models_cloud_card_title">Cloud-Backup &amp; Online-Recherche</string>
-    <string name="models_cloud_card_body">Gemini (Firebase AI Logic) springt im Hybrid-Modus automatisch ein, wenn dein lokales Modell unsicher ist oder du aktuelle Infos brauchst – inklusive deutschem Wikipedia-Kontext. Nach der Antwort kehrt StimmKI direkt zum Offline-Status zurück.</string>
+    <string name="models_cloud_card_title">Nachschauen im Internet</string>
+    <string name="models_cloud_card_body">Dein Modell entscheidet selbst, wann es etwas nachschauen muss, und fragt dich vorher. Nur die Suchwörter gehen ins Internet: an die Suchmaschine Scaff (ohne Jugendfilter, speichert Anfragen bis zu 12 Monate), bei Wetter an Open-Meteo, bei Nachrichten an die Tagesschau.</string>
 
     <!-- Settings Screen -->
     <string name="settings_title">Einstellungen</string>
@@ -104,8 +104,8 @@
     <string name="settings_test_tts">Stimme testen</string>
     <string name="settings_test_tts_sample">Hallo! Ich bin StimmKI. Schön, dass wir uns unterhalten können.</string>
     <string name="settings_network_section">Betriebsmodus</string>
-    <string name="settings_auto_research">Automatische Online-Recherche</string>
-    <string name="settings_auto_research_desc">Bei aktuellen Fragen oder Unsicherheit automatisch kurz online nachschlagen und danach offline weitermachen.</string>
+    <string name="settings_auto_research">Darf im Internet nachschauen</string>
+    <string name="settings_auto_research_desc">Ist sich das Modell nicht sicher, fragt es dich. Erst nach deinem Ja sucht es, danach geht es offline weiter.</string>
     <string name="settings_appearance_section">Darstellung</string>
     <string name="settings_theme_system">System</string>
     <string name="settings_theme_dark">Schwarz</string>
@@ -120,7 +120,7 @@
 
     <!-- Voices Screen -->
     <string name="voices_title">Stimmen</string>
-    <string name="voices_subtitle">Hör dir Stimmen kurz an und wähle deinen Favoriten. Online nutzt StimmKI auf Wunsch natürliche Gemini-KI-Stimmen – offline automatisch deine gewählte Samsung-/Android-Stimme.</string>
+    <string name="voices_subtitle">Hör dir Stimmen kurz an und wähle deinen Favoriten.</string>
     <string name="voices_active_card_label">Aktive Stimme</string>
     <string name="voices_active_gemini">Gemini KI · %1$s</string>
     <string name="voices_active_system">Offline · %1$s</string>
@@ -189,4 +189,10 @@
     <string name="hub_search_label">Modellname</string>
     <string name="hub_search_button">Suchen</string>
     <string name="hub_search_empty">Nichts Passendes gefunden. Probiere ein anderes Wort, zum Beispiel „gemma“ oder „qwen“.</string>
+
+    <!-- Permission to search the internet -->
+    <string name="research_question">Soll ich im Internet nachschauen?</string>
+    <string name="research_words">Ich suche nach: %1$s</string>
+    <string name="research_yes">Live-Internetsuche</string>
+    <string name="research_no">Lokal</string>
 </resources>

@@ -31,12 +31,36 @@ class LocalLlmEngine(private val context: Context) {
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    /** The words the model wants to search for, or null if it can answer without the internet. */
+    suspend fun researchQuery(
+        model: LocalModelEntity,
+        history: List<ChatMessageEntity>,
+        userPrompt: String
+    ): String? = generate(
+        model = model,
+        systemPrompt = ResearchDecision.systemPrompt(),
+        history = emptyList(),
+        userPrompt = ResearchDecision.question(history, userPrompt),
+        precise = true,
+        onStreamDelta = {}
+    ).getOrNull()?.let(ResearchDecision::parse)
+
     suspend fun generateLocalReply(
         model: LocalModelEntity,
         persona: ChatPersona,
         history: List<ChatMessageEntity>,
         userPrompt: String,
+        precise: Boolean = false,
         onStreamDelta: (String) -> Unit = {}
+    ): Result<String> = generate(model, persona.systemPrompt, history, userPrompt, precise, onStreamDelta)
+
+    private suspend fun generate(
+        model: LocalModelEntity,
+        systemPrompt: String,
+        history: List<ChatMessageEntity>,
+        userPrompt: String,
+        precise: Boolean,
+        onStreamDelta: (String) -> Unit
     ): Result<String> = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (!File(model.filePath).exists()) {
@@ -48,9 +72,9 @@ class LocalLlmEngine(private val context: Context) {
             try {
                 if (loadedModelPath != model.filePath) releaseInternal()
                 val response = if (model.filePath.endsWith(".litertlm", ignoreCase = true)) {
-                    replyWithLiteRtLm(model, persona, history, userPrompt, onStreamDelta)
+                    replyWithLiteRtLm(model, systemPrompt, history, userPrompt, precise, onStreamDelta)
                 } else {
-                    replyWithMediaPipe(model, persona, history, userPrompt)
+                    replyWithMediaPipe(model, systemPrompt, history, userPrompt)
                 }
                 if (response.isBlank()) {
                     Result.failure(IllegalStateException("Lokales Modell hat keine Antwort erzeugt."))
@@ -75,15 +99,17 @@ class LocalLlmEngine(private val context: Context) {
 
     private suspend fun replyWithLiteRtLm(
         model: LocalModelEntity,
-        persona: ChatPersona,
+        systemPrompt: String,
         history: List<ChatMessageEntity>,
         userPrompt: String,
+        precise: Boolean,
         onStreamDelta: (String) -> Unit
     ): String {
         suspend fun answer(chat: LiteRtLmChat) = chat.reply(
-            systemPrompt = systemPrompt(persona),
+            systemPrompt = systemPrompt,
             history = history.takeLast(HISTORY_MESSAGES).dropWhile { it.role != "user" },
             userPrompt = userPrompt,
+            precise = precise,
             onText = onStreamDelta
         )
         liteRtLm?.let { return answer(it) }
@@ -118,7 +144,7 @@ class LocalLlmEngine(private val context: Context) {
 
     private fun replyWithMediaPipe(
         model: LocalModelEntity,
-        persona: ChatPersona,
+        systemPrompt: String,
         history: List<ChatMessageEntity>,
         userPrompt: String
     ): String {
@@ -133,7 +159,7 @@ class LocalLlmEngine(private val context: Context) {
                 markLoaded(model)
             }
         }
-        return engine.generateResponse(buildLocalPrompt(persona, history, userPrompt))?.trim().orEmpty()
+        return engine.generateResponse(buildLocalPrompt(systemPrompt, history, userPrompt))?.trim().orEmpty()
     }
 
     private fun markLoaded(model: LocalModelEntity) {
@@ -157,14 +183,8 @@ class LocalLlmEngine(private val context: Context) {
         _loadedModelId.value = null
     }
 
-    // The open style never searches online, so the model must not ask for it either.
-    private fun systemPrompt(persona: ChatPersona): String =
-        if (persona == ChatPersona.OPEN) persona.systemPrompt
-        else persona.systemPrompt +
-            "\nFalls du dir bei einem aktuellen Fakt nicht sicher bist, beginne mit [SUCHE_NOETIG]."
-
     private fun buildLocalPrompt(
-        persona: ChatPersona,
+        systemPrompt: String,
         history: List<ChatMessageEntity>,
         userPrompt: String
     ): String {
@@ -173,7 +193,7 @@ class LocalLlmEngine(private val context: Context) {
             "$label: ${msg.content}"
         }
         return buildString {
-            appendLine(systemPrompt(persona))
+            appendLine(systemPrompt)
             appendLine()
             if (recent.isNotBlank()) {
                 appendLine(recent)

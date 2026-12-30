@@ -7,6 +7,7 @@ import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.Message
+import com.google.ai.edge.litertlm.SamplerConfig
 
 /** Runs .litertlm models, including Gemma 4 and Qwen, with LiteRT-LM. */
 class LiteRtLmChat(modelPath: String, cacheDir: String?, backend: Backend) : AutoCloseable {
@@ -33,6 +34,7 @@ class LiteRtLmChat(modelPath: String, cacheDir: String?, backend: Backend) : Aut
         systemPrompt: String,
         history: List<ChatMessageEntity>,
         userPrompt: String,
+        precise: Boolean,
         onText: (String) -> Unit
     ): String {
         val config = ConversationConfig(
@@ -40,7 +42,9 @@ class LiteRtLmChat(modelPath: String, cacheDir: String?, backend: Backend) : Aut
             initialMessages = history.map {
                 val text = it.content.take(MAX_HISTORY_CHARS)
                 if (it.role == "user") Message.user(text) else Message.model(text)
-            }
+            },
+            // For facts always take the most likely word; otherwise keep the lively model defaults.
+            samplerConfig = if (precise) SamplerConfig(topK = 1, topP = 1.0, temperature = 1.0) else null
         )
         val answer = StringBuilder()
         engine.createConversation(config).use { conversation ->

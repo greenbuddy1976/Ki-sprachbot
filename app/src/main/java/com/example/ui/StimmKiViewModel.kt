@@ -11,6 +11,8 @@ import com.example.ai.HubSearchState
 import com.example.ai.HuggingFaceModels
 import com.example.ai.HybridChatEngine
 import com.example.ai.LocalLlmEngine
+import com.example.ai.ResearchDecision
+import com.example.ai.WebResearch
 import com.example.ai.WikipediaResearchClient
 import com.example.core.AppPreferences
 import com.example.core.ChatPersona
@@ -35,7 +37,9 @@ import com.example.voice.SpeechInputManager
 import com.example.voice.SpeechInputState
 import com.example.voice.SpeechOutputManager
 import com.example.voice.WhisperModel
+import com.google.firebase.FirebaseApp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -117,7 +121,9 @@ data class StimmKiUiState(
     val speakingMessageId: Long? = null,
     val composerText: String = "",
     val forceNextOnlineResearch: Boolean = false,
-    val callState: CallUiState = CallUiState()
+    val callState: CallUiState = CallUiState(),
+    /** Search words that wait for the permission of the user. */
+    val researchQuestion: String? = null
 ) {
     val activeModel: LocalModelEntity?
         get() = localModels.firstOrNull { it.id == activeModelId }
@@ -132,7 +138,9 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
     private val localEngine = LocalLlmEngine(application)
     private val geminiEngine = GeminiResearchEngine()
     private val wikipediaClient = WikipediaResearchClient()
-    private val hybridEngine = HybridChatEngine(localEngine, geminiEngine, wikipediaClient)
+    private val hybridEngine = HybridChatEngine(
+        localEngine, geminiEngine, wikipediaClient, WebResearch(wikipediaClient), ::isGeminiAvailable
+    )
     private val modelStore = OfflineModelStore(application.filesDir, viewModelScope)
     private val speechInput = SpeechInputManager(application, modelStore).apply {
         whisperModelId = prefs.selectedWhisperModelId
@@ -157,6 +165,8 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
     private val _selectedSystemVoiceName = MutableStateFlow(prefs.selectedSystemVoiceName)
     private val _selectedPiperVoiceId = MutableStateFlow(prefs.selectedPiperVoiceId)
     private val _selectedWhisperModelId = MutableStateFlow(prefs.selectedWhisperModelId)
+    private val _researchQuestion = MutableStateFlow<String?>(null)
+    private var researchAnswer: CompletableDeferred<Boolean>? = null
     private val _hubSearch = MutableStateFlow(HubSearchState())
     private val _activeModelId = MutableStateFlow(prefs.activeModelId)
     private val _isImportingModel = MutableStateFlow(false)
@@ -309,7 +319,9 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
             selectedWhisperModelId = whisperId,
             offlineModels = models
         )
-    }.combine(_hubSearch) { state, search -> state.copy(hubSearch = search) }.stateIn(
+    }.combine(_hubSearch) { state, search ->
+        state.copy(hubSearch = search)
+    }.combine(_researchQuestion) { state, query -> state.copy(researchQuestion = query) }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = StimmKiUiState()
@@ -353,6 +365,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun startNewChat() {
+        answerResearchQuestion(false)
         speechOutput.stop()
         _currentSessionId.value = null
         _composerText.value = ""
@@ -362,6 +375,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun selectSession(session: ChatSessionEntity) {
+        answerResearchQuestion(false)
         speechOutput.stop()
         _currentSessionId.value = session.id
         _activePersona.value = ChatPersona.fromId(session.personaId)
@@ -542,8 +556,8 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private fun speakText(text: String, messageId: Long?) {
-        val useGemini = _voiceEngineMode.value == VoiceEngineMode.GEMINI_TTS &&
+    private fun speakText(text: String, messageId: Long?, onFinished: (() -> Unit)? = null) {
+        val useGemini = _voiceEngineMode.value == VoiceEngineMode.GEMINI_TTS && isGeminiAvailable() &&
             _networkMode.value != NetworkMode.OFFLINE_ONLY
         speechOutput.speak(
             text = text,
@@ -554,7 +568,8 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
             geminiVoiceName = _selectedGeminiVoiceName.value,
             systemVoiceName = _selectedSystemVoiceName.value,
             piperVoiceId = activePiperVoiceId(),
-            isOnline = networkMonitor.isOnline()
+            isOnline = networkMonitor.isOnline(),
+            onFinished = onFinished
         )
     }
 
@@ -576,6 +591,58 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
         speechInput.finishListening()
     }
 
+    /** Needs a google-services.json at build time; the app works without it. */
+    fun isGeminiAvailable(): Boolean = FirebaseApp.getApps(getApplication()).isNotEmpty()
+
+    /** Shows the question and suspends until the user has pressed a button or answered aloud. */
+    private suspend fun askForResearch(query: String, inCall: Boolean): Boolean {
+        val answer = CompletableDeferred<Boolean>()
+        researchAnswer = answer
+        _researchQuestion.value = query
+        try {
+            if (inCall) {
+                _callState.value = _callState.value.copy(phase = CallPhase.SPEAKING)
+                speakText(RESEARCH_QUESTION, messageId = null, onFinished = ::listenForConsent)
+            } else if (_autoSpeak.value) {
+                speakText(RESEARCH_QUESTION, messageId = null)
+            }
+            val agreed = answer.await()
+            if (inCall && _callState.value.isActive) {
+                _callState.value = _callState.value.copy(phase = CallPhase.THINKING)
+                if (agreed) speakText(RESEARCH_STARTED, messageId = null)
+            }
+            return agreed
+        } finally {
+            researchAnswer = null
+            _researchQuestion.value = null
+        }
+    }
+
+    fun answerResearchQuestion(agreed: Boolean) {
+        val answer = researchAnswer ?: return
+        offlineRestartJob?.cancel()
+        speechInput.stopListening()
+        speechOutput.stop()
+        answer.complete(agreed)
+    }
+
+    private fun listenForConsent() {
+        val call = _callState.value
+        if (researchAnswer == null || !call.isActive || call.isMuted) return
+        _callState.value = call.copy(phase = CallPhase.LISTENING, errorMessage = null)
+        val listenAgain = {
+            offlineRestartJob?.cancel()
+            offlineRestartJob = viewModelScope.launch {
+                delay(350L)
+                listenForConsent()
+            }
+        }
+        speechInput.startListening(onNothingHeard = listenAgain) { spoken ->
+            val agreed = ResearchDecision.parseConsent(spoken)
+            if (agreed == null) listenAgain() else answerResearchQuestion(agreed)
+        }
+    }
+
     fun startVoiceCall(preferLive: Boolean = true) {
         speechOutput.stop()
         speechInput.stopListening()
@@ -583,10 +650,9 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
         offlineRestartJob?.cancel()
 
         val canLive = networkMonitor.isOnline() && _networkMode.value != NetworkMode.OFFLINE_ONLY
-        // A live call always talks to Gemini, so the open style with its own model stays local.
-        val staysOpen = _activePersona.value == ChatPersona.OPEN && _activeModelId.value != null &&
-            _networkMode.value != NetworkMode.ONLINE
-        val useLive = preferLive && canLive && !staysOpen
+        // A live call talks to Gemini all the time, so with a local model the call stays local.
+        val useLive = preferLive && canLive && isGeminiAvailable() &&
+            (_activeModelId.value == null || _networkMode.value == NetworkMode.ONLINE)
 
         _callState.value = CallUiState(
             isActive = true,
@@ -720,6 +786,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
                     isOnline = isOnline,
                     activeModel = activeModel,
                     forceOnlineResearch = false,
+                    askForResearch = { query -> askForResearch(query, inCall = true) },
                     onStatus = { _ -> },
                     onStreamDelta = { delta ->
                         if (_callState.value.isActive && !_callState.value.isLiveMode) {
@@ -742,20 +809,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
                             phase = CallPhase.SPEAKING,
                             assistantTranscript = reply.text
                         )
-                        val useGemini = _voiceEngineMode.value == VoiceEngineMode.GEMINI_TTS &&
-                            mode != NetworkMode.OFFLINE_ONLY
-                        speechOutput.speak(
-                            text = reply.text,
-                            rate = _speechRate.value,
-                            pitch = _speechPitch.value,
-                            messageId = msgId,
-                            useGeminiVoice = useGemini,
-                            geminiVoiceName = _selectedGeminiVoiceName.value,
-                            systemVoiceName = _selectedSystemVoiceName.value,
-                            piperVoiceId = activePiperVoiceId(),
-                            isOnline = isOnline,
-                            onFinished = ::scheduleOfflineCallListening
-                        )
+                        speakText(reply.text, msgId, onFinished = ::scheduleOfflineCallListening)
                     },
                     onFailure = { error ->
                         if (!_callState.value.isActive) return@fold
@@ -781,6 +835,8 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
                 offlineRestartJob?.cancel()
                 speechInput.stopListening()
                 speechOutput.stop()
+            } else if (researchAnswer != null) {
+                listenForConsent()
             } else {
                 startOfflineCallListenLoop()
             }
@@ -798,6 +854,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun endVoiceCall() {
+        answerResearchQuestion(false)
         callTimerJob?.cancel()
         callTimerJob = null
         offlineRestartJob?.cancel()
@@ -871,6 +928,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
                     isOnline = isOnline,
                     activeModel = activeModel,
                     forceOnlineResearch = forceOnline,
+                    askForResearch = { query -> askForResearch(query, inCall = false) },
                     onStatus = { status -> _engineStatusLabel.value = status },
                     onStreamDelta = { delta -> _streamingText.value = delta }
                 )
@@ -885,7 +943,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
                             sourceDetail = reply.sourceDetail
                         )
                         _streamingText.value = ""
-                        if (reply.source == "online" || reply.source == "wikipedia") {
+                        if (reply.source != "local") {
                             showTransientBanner("Recherche fertig · Wieder offline")
                         }
                         if (_autoSpeak.value) {
@@ -1074,6 +1132,8 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
     )
 
     companion object {
+        private const val RESEARCH_QUESTION = "Dazu müsste ich im Internet nachschauen. Soll ich?"
+        private const val RESEARCH_STARTED = "Moment, ich schaue nach."
         private const val TAG = "StimmKiViewModel"
     }
 }

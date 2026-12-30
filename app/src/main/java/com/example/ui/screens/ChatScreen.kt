@@ -96,6 +96,7 @@ import com.example.data.local.ChatMessageEntity
 import com.example.data.local.ChatSessionEntity
 import com.example.ui.StimmKiUiState
 import com.example.ui.components.EngineStatusPill
+import com.example.ui.components.ResearchQuestionCard
 import com.example.ui.components.SourceBadge
 import com.example.ui.components.VoiceWaveformBars
 
@@ -118,6 +119,7 @@ fun ChatScreen(
     onDeleteSession: (Long) -> Unit,
     onOpenModels: () -> Unit,
     onDismissError: () -> Unit,
+    onAnswerResearch: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -409,6 +411,14 @@ fun ChatScreen(
                         }
                     }
                 }
+            }
+
+            state.researchQuestion?.let { query ->
+                ResearchQuestionCard(
+                    query = query,
+                    onAnswer = onAnswerResearch,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                )
             }
 
             // Voice Listening Overlay Row

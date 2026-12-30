@@ -165,6 +165,11 @@ fun SourceBadge(
             MaterialTheme.colorScheme.primary,
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
         )
+        "web" -> Triple(
+            "Aus dem Internet" + sourceDetail?.let { " · ${it.take(60)}" }.orEmpty(),
+            MaterialTheme.colorScheme.secondary,
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+        )
         "wikipedia" -> Triple(
             "Online · Gemini + Wikipedia",
             MaterialTheme.colorScheme.secondary,
