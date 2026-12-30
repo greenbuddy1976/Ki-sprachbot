@@ -78,7 +78,7 @@ class Gespraech(app: Application) : AndroidViewModel(app) {
     // ---- Starting ----
 
     /** Loads model, ear and voice, or asks for a download when something is missing. */
-    fun starte() = neueArbeit { bereiteAllesVor(); phase(Phase.BEREIT) }
+    fun starte() = neueArbeit { bereiteAllesVor(); phase(Phase.BEREIT, _stand.value.meldung) }
 
     private suspend fun bereiteAllesVor() {
         val app = getApplication<Application>()
@@ -94,10 +94,21 @@ class Gespraech(app: Application) : AndroidViewModel(app) {
         phase(Phase.STARTET)
         val t = SystemClock.elapsedRealtime()
         frist(40_000, "Spracherkennung und Stimme ließen sich nicht laden.") { ohr.lade(); mund.lade() }
-        val gemerkt = ki.lade(datei.path)
+        val gemerkt = try {
+            ki.lade(datei.path)
+        } catch (e: KiFehler) {
+            // A freely chosen file may be anything; go back to the model that worked.
+            val bewaehrt = vorhanden.firstOrNull { it.name == speicher.bewaehrt && it.name != datei.name } ?: throw e
+            Protokoll.schreib("Modell ${datei.name} geht nicht: ${e.message}")
+            speicher.modell = bewaehrt.name
+            _stand.update { it.copy(modell = bewaehrt.name) }
+            phase(Phase.STARTET, "${Modelle.anzeigeName(datei)} läuft hier nicht. Ich nehme wieder ${Modelle.anzeigeName(bewaehrt)}.")
+            ki.lade(bewaehrt.path)
+        }
         if (gemerkt == 0) speicher.ab = kuerzeAb(_stand.value.zeilen, speicher.ab, 2500)
         ki.liesVor(fuerModell())
-        bereitesModell = datei.name
+        bereitesModell = speicher.modell
+        speicher.bewaehrt = speicher.modell
         Protokoll.schreib("ALLES BEREIT nach ${SystemClock.elapsedRealtime() - t} ms")
     }
 
@@ -240,7 +251,7 @@ class Gespraech(app: Application) : AndroidViewModel(app) {
 
     fun neuesGespraech() {
         mund.still()
-        neueArbeit(vorher = { vergissGespraech(); bereitesModell = null }) { bereiteAllesVor(); phase(Phase.BEREIT) }
+        neueArbeit(vorher = { vergissGespraech(); bereitesModell = null }) { bereiteAllesVor(); phase(Phase.BEREIT, _stand.value.meldung) }
     }
 
     private fun vergissGespraech() {
@@ -252,7 +263,7 @@ class Gespraech(app: Application) : AndroidViewModel(app) {
 
     fun waehleModell(name: String) {
         mund.still()
-        neueArbeit(vorher = { speicher.modell = name; bereitesModell = null }) { bereiteAllesVor(); phase(Phase.BEREIT) }
+        neueArbeit(vorher = { speicher.modell = name; bereitesModell = null }) { bereiteAllesVor(); phase(Phase.BEREIT, _stand.value.meldung) }
     }
 
     fun loescheModell(datei: File) {
@@ -260,7 +271,7 @@ class Gespraech(app: Application) : AndroidViewModel(app) {
         neueArbeit(vorher = {
             if (datei.name == speicher.modell) { ki.beende(); speicher.modell = null; bereitesModell = null }
             Modelle.loesche(datei)
-        }) { bereiteAllesVor(); phase(Phase.BEREIT) }
+        }) { bereiteAllesVor(); phase(Phase.BEREIT, _stand.value.meldung) }
     }
 
     /** Downloads the model and, the first time, the speech recognition with it. */

@@ -13,6 +13,8 @@ class Speicher(context: Context) {
     private val datei = File(context.filesDir, "gespraech.json")
 
     var modell: String? get() = p.getString("modell", null); set(v) = p.edit().putString("modell", v).apply()
+    /** The last model that started. */
+    var bewaehrt: String? get() = p.getString("bewaehrt", null); set(v) = p.edit().putString("bewaehrt", v).apply()
     var rolle: String get() = p.getString("rolle", Rollen.liste[0].name)!!; set(v) = p.edit().putString("rolle", v).apply()
     var eigeneRolle: String get() = p.getString("eigen", "")!!; set(v) = p.edit().putString("eigen", v).apply()
     var sprecher: Int get() = p.getInt("sprecher", 0); set(v) = p.edit().putInt("sprecher", v).apply()

@@ -53,7 +53,7 @@ object Modelle {
         val s = o.getJSONArray("siblings")
         return List(s.length()) { s.getJSONObject(it) }.filter {
             val n = it.getString("rfilename").lowercase()
-            n.endsWith(".gguf") && "mmproj" !in n && "mtp-" !in n && "imatrix" !in n && !Regex("""-\d{5}-of-\d{5}""").containsMatchIn(n)
+            n.endsWith(".gguf") && "mmproj" !in n && "mtp-" !in n && "imatrix" !in n && "lora" !in n && "adapter" !in n && !Regex("""-\d{5}-of-\d{5}""").containsMatchIn(n)
         }.map {
             Modell(repo, it.getString("rfilename"), it.optLong("size"), it.optJSONObject("lfs")?.optString("sha256")?.takeIf { h -> h.length == 64 }, stand = o.optString("sha", "main"))
         }.filter { it.groesse > 50_000_000 }.sortedBy { it.groesse }
