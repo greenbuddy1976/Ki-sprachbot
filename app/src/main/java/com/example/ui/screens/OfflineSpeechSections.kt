@@ -1,7 +1,5 @@
 package com.example.ui.screens
 
-import android.app.ActivityManager
-import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -54,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.core.DeviceCheck
 import com.example.core.VoiceEngineMode
 import com.example.ui.StimmKiUiState
 import com.example.voice.DownloadProgress
@@ -351,12 +350,7 @@ internal fun KeepScreenOn() {
 @Composable
 internal fun deviceRamGb(): Int {
     val context = LocalContext.current
-    return remember(context) {
-        val info = ActivityManager.MemoryInfo()
-        (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
-        // totalMem excludes memory reserved by the kernel, so round up to the advertised size.
-        Math.ceil(info.totalMem / 1_073_741_824.0).toInt()
-    }
+    return remember(context) { DeviceCheck.of(context).ramGb }
 }
 
 private fun megabytes(bytes: Long): Int = (bytes / 1_000_000L).toInt()

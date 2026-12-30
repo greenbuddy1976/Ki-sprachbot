@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.ai.HuggingFaceModels
 import com.example.data.local.LocalModelEntity
 import com.example.ui.StimmKiUiState
 import java.util.Locale
@@ -187,7 +188,7 @@ fun ModelsScreen(
             hubModelsSection(state, hubModelActions)
 
             // Import Action
-            item {
+            if (state.isAdult) item {
                 Button(
                     onClick = { filePickerLauncher.launch(arrayOf("*/*")) },
                     enabled = !state.isImportingModel,
@@ -289,7 +290,10 @@ fun ModelsScreen(
                     }
                 }
             } else {
-                items(state.localModels, key = { it.id }) { model ->
+                items(
+                    state.localModels.filter { state.isAdult || HuggingFaceModels.isStandard(it.fileName) },
+                    key = { it.id }
+                ) { model ->
                     val isActive = state.activeModelId == model.id
                     LocalModelCard(
                         model = model,

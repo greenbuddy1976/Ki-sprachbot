@@ -63,7 +63,7 @@ class WikipediaResearchClient {
                         results.add(
                             ResearchSnippet(
                                 title = title,
-                                summary = summary.take(420),
+                                summary = summary.take(1000),
                                 url = "https://de.wikipedia.org/wiki/$slug"
                             )
                         )

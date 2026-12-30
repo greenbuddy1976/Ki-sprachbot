@@ -37,6 +37,7 @@ class ResearchTest {
   fun `weather and general news use their own service`() {
     assertEquals("Rosenheim", WebResearch.weatherPlace("Wetter Rosenheim morgen"))
     assertEquals("Bad Aibling", WebResearch.weatherPlace("Wie wird das Wetter in Bad Aibling?"))
+    assertEquals("Rosenheim", WebResearch.weatherPlace("Wetter - Ort: Rosenheim"))
     assertNull(WebResearch.weatherPlace("Wetter heute"))
     assertNull(WebResearch.weatherPlace("Bundeskanzler"))
     assertTrue(WebResearch.isGeneralNews("Nachrichten heute"))

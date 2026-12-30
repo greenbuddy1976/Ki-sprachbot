@@ -12,9 +12,11 @@ import com.example.ai.HuggingFaceModels
 import com.example.ai.HybridChatEngine
 import com.example.ai.LocalLlmEngine
 import com.example.ai.ResearchDecision
+import com.example.ai.VolunteerServer
 import com.example.ai.WebResearch
 import com.example.ai.WikipediaResearchClient
 import com.example.core.AppPreferences
+import com.example.core.AdultLock
 import com.example.core.ChatPersona
 import com.example.core.NetworkMode
 import com.example.core.NetworkMonitor
@@ -123,7 +125,11 @@ data class StimmKiUiState(
     val forceNextOnlineResearch: Boolean = false,
     val callState: CallUiState = CallUiState(),
     /** Search words that wait for the permission of the user. */
-    val researchQuestion: String? = null
+    val researchQuestion: String? = null,
+    /** Uncensored models, the open search and the server are only available after the secret code. */
+    val isAdult: Boolean = false,
+    val hasAdultCode: Boolean = false,
+    val useVolunteerServer: Boolean = false
 ) {
     val activeModel: LocalModelEntity?
         get() = localModels.firstOrNull { it.id == activeModelId }
@@ -132,6 +138,8 @@ data class StimmKiUiState(
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class StimmKiViewModel(application: Application) : AndroidViewModel(application) {
     private val prefs = AppPreferences(application)
+    private val adultLock = AdultLock(application)
+    private val _access = MutableStateFlow(currentAccess())
     private val db = StimmKiDatabase.getInstance(application)
     private val repository = StimmKiRepository(application, db.chatDao(), db.localModelDao())
     private val networkMonitor = NetworkMonitor(application)
@@ -139,7 +147,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
     private val geminiEngine = GeminiResearchEngine()
     private val wikipediaClient = WikipediaResearchClient()
     private val hybridEngine = HybridChatEngine(
-        localEngine, geminiEngine, wikipediaClient, WebResearch(wikipediaClient), ::isGeminiAvailable
+        localEngine, geminiEngine, wikipediaClient, WebResearch(wikipediaClient), VolunteerServer(), ::isGeminiAvailable
     )
     private val modelStore = OfflineModelStore(application.filesDir, viewModelScope)
     private val speechInput = SpeechInputManager(application, modelStore).apply {
@@ -321,13 +329,22 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
         )
     }.combine(_hubSearch) { state, search ->
         state.copy(hubSearch = search)
-    }.combine(_researchQuestion) { state, query -> state.copy(researchQuestion = query) }.stateIn(
+    }.combine(_researchQuestion) { state, query ->
+        state.copy(researchQuestion = query)
+    }.combine(_access) { state, access ->
+        state.copy(
+            isAdult = access.isAdult,
+            hasAdultCode = access.hasCode,
+            useVolunteerServer = access.useVolunteerServer
+        )
+    }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = StimmKiUiState()
     )
 
     init {
+        if (!adultLock.isUnlocked) viewModelScope.launch { leaveAdultArea() }
         viewModelScope.launch {
             sessionsFlow.collect { list ->
                 if (_currentSessionId.value == null && list.isNotEmpty()) {
@@ -379,6 +396,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
         speechOutput.stop()
         _currentSessionId.value = session.id
         _activePersona.value = ChatPersona.fromId(session.personaId)
+            .takeIf { it != ChatPersona.OPEN || adultLock.isUnlocked } ?: ChatPersona.LISTENER
         _errorMessage.value = null
         _streamingText.value = ""
         _selectedTab.value = AppDestination.CHAT
@@ -403,6 +421,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun selectPersona(persona: ChatPersona) {
+        if (persona == ChatPersona.OPEN && !adultLock.isUnlocked) return
         _activePersona.value = persona
         prefs.activePersona = persona
         val sid = _currentSessionId.value
@@ -592,7 +611,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** Needs a google-services.json at build time; the app works without it. */
-    fun isGeminiAvailable(): Boolean = FirebaseApp.getApps(getApplication()).isNotEmpty()
+    fun isGeminiAvailable(): Boolean = adultLock.isUnlocked && FirebaseApp.getApps(getApplication()).isNotEmpty()
 
     /** Shows the question and suspends until the user has pressed a button or answered aloud. */
     private suspend fun askForResearch(query: String, inCall: Boolean): Boolean {
@@ -775,7 +794,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
                 }
                 val history = repository.getMessagesOnce(sessionId)
                 repository.addMessage(sessionId, "user", spokenText, "user")
-                val activeModel = _activeModelId.value?.let { repository.getModelById(it) }
+                val activeModel = _activeModelId.value?.let { repository.getModelById(it) }?.takeIf(::isAllowed)
 
                 val result = hybridEngine.generateReply(
                     prompt = spokenText,
@@ -786,6 +805,8 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
                     isOnline = isOnline,
                     activeModel = activeModel,
                     forceOnlineResearch = false,
+                    isAdult = adultLock.isUnlocked,
+                    useVolunteerServer = prefs.useVolunteerServer,
                     askForResearch = { query -> askForResearch(query, inCall = true) },
                     onStatus = { _ -> },
                     onStreamDelta = { delta ->
@@ -917,7 +938,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
                     repository.updateSessionTitle(sessionId, text.take(48))
                 }
 
-                val activeModel = _activeModelId.value?.let { repository.getModelById(it) }
+                val activeModel = _activeModelId.value?.let { repository.getModelById(it) }?.takeIf(::isAllowed)
 
                 val result = hybridEngine.generateReply(
                     prompt = text,
@@ -928,6 +949,8 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
                     isOnline = isOnline,
                     activeModel = activeModel,
                     forceOnlineResearch = forceOnline,
+                    isAdult = adultLock.isUnlocked,
+                    useVolunteerServer = prefs.useVolunteerServer,
                     askForResearch = { query -> askForResearch(query, inCall = false) },
                     onStatus = { status -> _engineStatusLabel.value = status },
                     onStreamDelta = { delta -> _streamingText.value = delta }
@@ -943,7 +966,9 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
                             sourceDetail = reply.sourceDetail
                         )
                         _streamingText.value = ""
-                        if (reply.source != "local") {
+                        if (reply.source == "server") {
+                            showTransientBanner("Antwort vom Server")
+                        } else if (reply.source != "local") {
                             showTransientBanner("Recherche fertig · Wieder offline")
                         }
                         if (_autoSpeak.value) {
@@ -968,8 +993,44 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private fun currentAccess() = Access(adultLock.isUnlocked, adultLock.hasCode, prefs.useVolunteerServer)
+
+    private fun isAllowed(model: LocalModelEntity): Boolean =
+        adultLock.isUnlocked || HuggingFaceModels.isStandard(model.fileName)
+
+    /** Sets the secret code on first use, later checks it. */
+    fun unlockAdultArea(code: String): AdultLock.Result =
+        adultLock.unlock(code).also { _access.value = currentAccess() }
+
+    fun lockAdultArea() {
+        adultLock.lock()
+        prefs.useVolunteerServer = false
+        _access.value = currentAccess()
+        viewModelScope.launch { leaveAdultArea() }
+        showTransientBanner("Bereich für Erwachsene ist zu")
+    }
+
+    /** Stops everything that is only allowed in the unlocked area. */
+    private suspend fun leaveAdultArea() {
+        hubSearchJob?.cancel()
+        _hubSearch.value = HubSearchState()
+        if (_activePersona.value == ChatPersona.OPEN) selectPersona(ChatPersona.LISTENER)
+        val model = _activeModelId.value?.let { repository.getModelById(it) } ?: return
+        if (!isAllowed(model)) {
+            generationJob?.cancel()
+            _activeModelId.value = null
+            prefs.activeModelId = null
+            localEngine.unload()
+        }
+    }
+
+    fun setUseVolunteerServer(enabled: Boolean) {
+        prefs.useVolunteerServer = enabled && adultLock.isUnlocked
+        _access.value = currentAccess()
+    }
+
     fun importLocalModel(uri: Uri) {
-        if (_isImportingModel.value) return
+        if (_isImportingModel.value || !adultLock.isUnlocked) return
         _isImportingModel.value = true
         _importFeedback.value = null
         viewModelScope.launch {
@@ -992,6 +1053,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
     fun searchUncensoredHubModels() = runHubSearch { hubModels.searchUncensored() }
 
     private fun runHubSearch(search: suspend () -> List<HubModel>) {
+        if (!adultLock.isUnlocked) return
         hubSearchJob?.cancel()
         hubSearchJob = viewModelScope.launch {
             _hubSearch.value = HubSearchState(isLoading = true)
@@ -1006,7 +1068,11 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private fun isAllowed(model: HubModel): Boolean =
+        adultLock.isUnlocked || HuggingFaceModels.isStandard(model.localFileName)
+
     fun downloadHubModel(model: HubModel) {
+        if (!isAllowed(model)) return
         val target = repository.downloadTarget(model.localFileName)
         modelStore.download(model.id, model.file, target) { useHubModel(model) }
     }
@@ -1016,6 +1082,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val file = repository.downloadTarget(model.localFileName)
             val entity = repository.registerDownloadedModel(file, model.displayName)
+            if (!isAllowed(model)) return@launch
             _activeModelId.value = entity.id
             prefs.activeModelId = entity.id
             if (model.isUncensored) selectPersona(ChatPersona.OPEN)
@@ -1036,7 +1103,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
             _activeModelId.value = null
             prefs.activeModelId = null
             viewModelScope.launch { localEngine.unload() }
-        } else {
+        } else if (isAllowed(model)) {
             _activeModelId.value = model.id
             prefs.activeModelId = model.id
             showTransientBanner("Aktiv: ${model.displayName}")
@@ -1082,6 +1149,8 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { localEngine.unload() }
         super.onCleared()
     }
+
+    private data class Access(val isAdult: Boolean, val hasCode: Boolean, val useVolunteerServer: Boolean)
 
     private data class NavChatBundle(
         val tab: AppDestination,

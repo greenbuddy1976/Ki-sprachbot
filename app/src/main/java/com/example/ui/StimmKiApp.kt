@@ -202,6 +202,9 @@ fun StimmKiApp(
                                 onCancelDownload = viewModel::cancelModelDownload,
                                 onSearch = viewModel::searchHubModels,
                                 onSearchUncensored = viewModel::searchUncensoredHubModels,
+                                onUnlock = viewModel::unlockAdultArea,
+                                onLock = viewModel::lockAdultArea,
+                                onUseServer = viewModel::setUseVolunteerServer,
                                 onDismissError = viewModel::dismissModelError
                             ),
                             onToggleActiveModel = viewModel::toggleActiveModel,

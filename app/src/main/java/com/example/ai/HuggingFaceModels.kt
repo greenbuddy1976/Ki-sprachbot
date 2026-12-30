@@ -91,6 +91,30 @@ class HuggingFaceModels(private val client: OkHttpClient = OkHttpClient()) {
         private val unsupported =
             Regex("web|tensor|_g5|-g5|qualcomm|qnn|sm8\\d|mediatek|mt6\\d|npu|intel|[-_]mac[-_]|[-_](asr|tts)[-_]", RegexOption.IGNORE_CASE)
 
+        /** The original models by Google with their normal limits, open to everybody. */
+        val standard: List<HubModel> = listOf(
+            hubModel(
+                repoId = "litert-community/gemma-4-E2B-it-litert-lm",
+                revision = "c6a1202a829ddd234650c1adaebfa7215c935c8b",
+                fileName = "gemma-4-E2B-it.litertlm",
+                sizeBytes = 2_481_831_936L,
+                sha256 = "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415",
+                displayName = "Gemma 4 klein",
+                description = "Schneller. Hilft bei fast allem, lehnt heikle Themen meistens ab."
+            ),
+            hubModel(
+                repoId = "litert-community/gemma-4-E4B-it-litert-lm",
+                revision = "b36a48015f01c40eb6f973fc4dd3b7e67d1f734e",
+                fileName = "gemma-4-E4B-it.litertlm",
+                sizeBytes = 3_486_040_064L,
+                sha256 = "5fe10535721076d52470ace26f54952b1648fbbaf5e56f707e5432a74dc5bd1d",
+                displayName = "Gemma 4 groß",
+                description = "Klüger, antwortet langsamer. Nur für starke Handys."
+            )
+        )
+
+        fun isStandard(localFileName: String): Boolean = standard.any { it.localFileName == localFileName }
+
         /** Both were tested with LiteRT-LM: they load, speak German and swear when asked to. */
         val recommended: List<HubModel> = listOf(
             hubModel(
@@ -156,7 +180,7 @@ class HuggingFaceModels(private val client: OkHttpClient = OkHttpClient()) {
                 sizeBytes = sizeBytes,
                 sha256 = sha256
             ),
-            recommendedRamGb = if (sizeBytes < 1_500_000_000L) 6 else if (sizeBytes < 3_000_000_000L) 8 else 12
+            recommendedRamGb = if (sizeBytes < 3_000_000_000L) 6 else 12
         )
     }
 }

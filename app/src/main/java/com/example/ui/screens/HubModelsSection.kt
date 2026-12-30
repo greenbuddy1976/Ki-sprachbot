@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ai.HubModel
 import com.example.ai.HuggingFaceModels
+import com.example.core.AdultLock
 import com.example.ui.StimmKiUiState
 
 data class HubModelActions(
@@ -35,18 +37,39 @@ data class HubModelActions(
     val onCancelDownload: (String) -> Unit,
     val onSearch: (String) -> Unit,
     val onSearchUncensored: () -> Unit,
+    val onUnlock: (String) -> AdultLock.Result,
+    val onLock: () -> Unit,
+    val onUseServer: (Boolean) -> Unit,
     val onDismissError: () -> Unit
 )
 
 fun LazyListScope.hubModelsSection(state: StimmKiUiState, actions: HubModelActions) {
     val recommended = HuggingFaceModels.recommended
 
-    item(key = "hub_header") {
+    item(key = "device_check") {
         if (state.offlineModels.downloads.isNotEmpty()) KeepScreenOn()
-        SectionHeader(stringResource(R.string.hub_title), stringResource(R.string.hub_hint))
+        DeviceCheckCard(state, actions)
+    }
+    item(key = "standard_header") {
+        SectionHeader(stringResource(R.string.standard_title), stringResource(R.string.standard_hint))
     }
     state.offlineModels.error?.let { error ->
         item(key = "hub_error") { ErrorCard(error, actions.onDismissError) }
+    }
+    items(HuggingFaceModels.standard, key = { it.id }) { HubModelCard(it, state, actions) }
+
+    if (!state.isAdult) {
+        item(key = "adult_lock") { AdultLockCard(state.hasAdultCode, actions.onUnlock) }
+        return
+    }
+    item(key = "hub_header") {
+        SectionHeader(stringResource(R.string.hub_title), stringResource(R.string.hub_hint))
+        BigOutlinedButton(
+            text = stringResource(R.string.adult_lock_again),
+            icon = Icons.Filled.Lock,
+            onClick = actions.onLock,
+            testTag = "adult_lock_again"
+        )
     }
     items(recommended, key = { it.id }) { HubModelCard(it, state, actions) }
 
@@ -60,7 +83,7 @@ fun LazyListScope.hubModelsSection(state: StimmKiUiState, actions: HubModelActio
             Text(search.error ?: stringResource(R.string.hub_search_empty), style = BigText)
         }
     }
-    val recommendedIds = recommended.map { it.id }.toSet()
+    val recommendedIds = (HuggingFaceModels.standard + recommended).map { it.id }.toSet()
     items(search.results.orEmpty().filter { it.id !in recommendedIds }, key = { it.id }) {
         HubModelCard(it, state, actions)
     }

@@ -21,6 +21,7 @@ class HybridChatEngine(
     private val geminiEngine: GeminiResearchEngine,
     private val wikipediaClient: WikipediaResearchClient,
     private val webResearch: WebResearch,
+    private val volunteerServer: VolunteerServer,
     private val isGeminiAvailable: () -> Boolean
 ) {
     suspend fun generateReply(
@@ -32,14 +33,23 @@ class HybridChatEngine(
         isOnline: Boolean,
         activeModel: LocalModelEntity?,
         forceOnlineResearch: Boolean,
+        isAdult: Boolean,
+        useVolunteerServer: Boolean,
         askForResearch: suspend (query: String) -> Boolean,
         onStatus: (String) -> Unit,
         onStreamDelta: (String) -> Unit
     ): Result<HybridReply> {
-        val useGemini = isGeminiAvailable() && isOnline && networkMode != NetworkMode.OFFLINE_ONLY &&
+        val useGemini = isAdult && isGeminiAvailable() && isOnline && networkMode != NetworkMode.OFFLINE_ONLY &&
             (activeModel == null || networkMode == NetworkMode.ONLINE)
         if (useGemini) {
             return askGemini(prompt, history, persona, autoResearch || forceOnlineResearch, onStatus, onStreamDelta)
+        }
+        if (activeModel == null && isAdult && useVolunteerServer) {
+            if (!isOnline || networkMode == NetworkMode.OFFLINE_ONLY) {
+                return Result.failure(IllegalStateException("Ohne eigenes Modell brauchst du Internet und den Modus „Hybrid“."))
+            }
+            onStatus("Wartet auf einen freien Server…")
+            return volunteerServer.reply(persona.systemPrompt, history, prompt)
         }
         if (activeModel == null) {
             return Result.failure(
@@ -58,7 +68,7 @@ class HybridChatEngine(
 
         val snippets = if (query != null) {
             onStatus("Schaut im Internet nach…")
-            webResearch.research(query)
+            webResearch.research(query, openSearch = isAdult)
         } else {
             emptyList()
         }

@@ -25,11 +25,11 @@ class WebResearch(
         .callTimeout(9, TimeUnit.SECONDS)
         .build()
 ) {
-    /** Empty if nothing was found or the services cannot be reached. */
-    suspend fun research(query: String): List<ResearchSnippet> = withContext(Dispatchers.IO) {
+    /** Without [openSearch] only weather, Tagesschau and Wikipedia are used. Empty if nothing was found or the services cannot be reached. */
+    suspend fun research(query: String, openSearch: Boolean): List<ResearchSnippet> = withContext(Dispatchers.IO) {
         weatherPlace(query)?.let { place -> attempt { weather(place) } }
             ?: (if (isGeneralNews(query)) attempt { headlines() } else null)
-            ?: attempt { searchWeb(query) }
+            ?: (if (openSearch) attempt { searchWeb(query) } else null)
             ?: wikipedia.searchGerman(query, limit = 2)
     }
 
@@ -121,7 +121,7 @@ class WebResearch(
         private val weatherWords = Regex("wetter\\w*|temperatur\\w*|regen\\w*|schnee\\w*", RegexOption.IGNORE_CASE)
         private val fillerWords = Regex(
             "\\b(heute|morgen|übermorgen|aktuell\\w*|jetzt|gerade|wochenende|montag|dienstag|mittwoch|donnerstag|" +
-                "freitag|samstag|sonntag|in|im|am|für|der|die|das|wie|wird|ist|es|bei|uns|und|vorhersage|prognose|\\d+)\\b",
+                "freitag|samstag|sonntag|in|im|am|ort|für|der|die|das|wie|wird|ist|es|bei|uns|und|vorhersage|prognose|\\d+)\\b",
             RegexOption.IGNORE_CASE
         )
 
@@ -129,7 +129,7 @@ class WebResearch(
         fun weatherPlace(query: String): String? {
             if (!weatherWords.containsMatchIn(query)) return null
             return query.replace(weatherWords, " ").replace(fillerWords, " ")
-                .replace(Regex("[^\\p{L} -]"), " ").replace(Regex("\\s+"), " ").trim()
+                .replace(Regex("[^\\p{L} -]"), " ").replace(Regex("\\s+"), " ").trim(' ', '-')
                 .takeIf { it.length > 2 && it.split(' ').size <= 3 }
         }
 

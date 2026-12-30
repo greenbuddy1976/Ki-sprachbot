@@ -104,6 +104,11 @@ class AppPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_AUTO_RESEARCH, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_RESEARCH, value).apply()
 
+    /** The user agreed that volunteers of AI Horde answer, because the phone is too weak. */
+    var useVolunteerServer: Boolean
+        get() = prefs.getBoolean("use_volunteer_server", false)
+        set(value) = prefs.edit().putBoolean("use_volunteer_server", value).apply()
+
     var speechRate: Float
         get() = prefs.getFloat(KEY_SPEECH_RATE, 1.0f).coerceIn(0.7f, 1.5f)
         set(value) = prefs.edit().putFloat(KEY_SPEECH_RATE, value.coerceIn(0.7f, 1.5f)).apply()

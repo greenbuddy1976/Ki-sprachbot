@@ -38,6 +38,12 @@ Wichtige Dateien sind übersichtlich aufgeteilt:
 - sherpa-onnx muss auf **1.13.x** bleiben. Ab 2.0 fehlt `espeak-ng`, ohne das die Piper-Stimmen stumm sind.
 - `espeak-ng` steht unter GPL-3.0. Das ist wichtig, falls die APK öffentlich weitergegeben wird.
 
+### Bereich für Erwachsene
+
+Die App startet gesperrt: Alle können die normalen Modelle benutzen, nachgeschaut wird nur bei Wetter, Tagesschau und Wikipedia. Unzensierte Modelle, Modellsuche, Dateiimport, freie Websuche, Gesprächsstil „Offen“, Gemini und der Server öffnen sich erst mit einem Geheimcode. Wer ihn zuerst festlegt, dem gehört er; Eltern machen das also vor der Weitergabe. Löschen der App-Daten entfernt die Sperre.
+
+Ist ein Handy zu schwach für ein eigenes Modell, kann nach Zustimmung AI Horde antworten (kostenlos, ohne Anmeldung, langsam; Freiwillige könnten mitlesen).
+
 ### Signatur der APK
 
 `debug.keystore` liegt absichtlich im Projekt, damit jede gebaute APK dieselbe Signatur hat und als Update installiert werden kann, ohne geladene Modelle zu löschen. Der Schlüssel ist öffentlich: Installiere nur APKs aus diesem Projekt und verwende ihn nicht für den Play Store.

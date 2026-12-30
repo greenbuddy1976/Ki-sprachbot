@@ -36,10 +36,11 @@ class HuggingFaceModelsTest {
 
   @Test
   fun `recommended models have a full checksum and a fixed version`() {
-    HuggingFaceModels.recommended.forEach {
+    (HuggingFaceModels.recommended + HuggingFaceModels.standard).forEach {
       assertEquals(64, it.file.sha256.length)
       assertTrue(it.file.url.matches(Regex(".*/resolve/[0-9a-f]{40}/.*\\.litertlm")))
-      assertTrue(it.isUncensored)
     }
+    assertTrue(HuggingFaceModels.recommended.all { it.isUncensored && !HuggingFaceModels.isStandard(it.localFileName) })
+    assertTrue(HuggingFaceModels.standard.none { it.isUncensored })
   }
 }

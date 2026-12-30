@@ -5,7 +5,7 @@
     <string name="nav_chat">Chat</string>
     <string name="nav_voices">Stimmen</string>
     <string name="nav_models">Modelle</string>
-    <string name="nav_settings">Einstellungen</string>
+    <string name="nav_settings">Optionen</string>
 
     <!-- Connection / Engine Status -->
     <string name="status_offline_ready">Offline bereit</string>
@@ -92,7 +92,7 @@
     <string name="models_engine_loaded">Engine im RAM geladen</string>
     <string name="models_engine_idle">Wird bei Bedarf geladen</string>
     <string name="models_cloud_card_title">Nachschauen im Internet</string>
-    <string name="models_cloud_card_body">Dein Modell entscheidet selbst, wann es etwas nachschauen muss, und fragt dich vorher. Nur die Suchwörter gehen ins Internet: an die Suchmaschine Scaff (ohne Jugendfilter, speichert Anfragen bis zu 12 Monate), bei Wetter an Open-Meteo, bei Nachrichten an die Tagesschau.</string>
+    <string name="models_cloud_card_body">Dein Modell entscheidet selbst, wann es etwas nachschauen muss, und fragt dich vorher. Nur die Suchwörter gehen ins Internet: an Open-Meteo (Wetter), die Tagesschau (Nachrichten) und Wikipedia. Ist der Bereich für Erwachsene offen, sucht es im ganzen Internet über Scaff. Scaff hat keinen Jugendfilter und speichert Anfragen bis zu 12 Monate.</string>
 
     <!-- Settings Screen -->
     <string name="settings_title">Einstellungen</string>
@@ -195,4 +195,31 @@
     <string name="research_words">Ich suche nach: %1$s</string>
     <string name="research_yes">Live-Internetsuche</string>
     <string name="research_no">Lokal</string>
+
+    <!-- Device check, normal models, secret code and server -->
+    <string name="check_title">Dein Handy</string>
+    <string name="check_facts">%1$d GB Arbeitsspeicher, %2$d GB Platz frei.</string>
+    <string name="check_large">Starkes Handy. „Gemma 4 klein“ und „Gemma 4 groß“ sollten laufen.</string>
+    <string name="check_small">Passt. Nimm „Gemma 4 klein“, das große Modell ist zu viel für dein Handy.</string>
+    <string name="check_none">Dieses Handy ist leider zu schwach. Ein Modell würde hier wahrscheinlich abstürzen.</string>
+    <string name="check_space">Achtung: Zu wenig Platz. Ein Modell braucht mindestens 3 GB. Lösche zuerst etwas.</string>
+    <string name="standard_title">Normale Modelle</string>
+    <string name="standard_hint">Für alle. Einmal im WLAN herunterladen, danach läuft alles auf deinem Gerät.</string>
+    <string name="adult_title">Unzensierte Modelle</string>
+    <string name="adult_open">Bereich öffnen</string>
+    <string name="adult_question">Wie lautet der Geheimcode?</string>
+    <string name="adult_only">Dieser Bereich ist nur für Erwachsene. Wenn du den Geheimcode nicht kennst, geh bitte zurück.</string>
+    <string name="adult_create">Denk dir einen Geheimcode aus</string>
+    <string name="adult_create_hint">Dieser Bereich ist nur für Erwachsene. Eltern: Legt den Code selbst fest, bevor ihr das Handy weitergebt. Mindestens 4 Ziffern. Vergessen? Dann hilft nur, die Daten der App zu löschen.</string>
+    <string name="adult_code">Geheimcode</string>
+    <string name="adult_ok">Öffnen</string>
+    <string name="adult_back">Zurück</string>
+    <string name="adult_wrong">Der Geheimcode stimmt nicht.</string>
+    <string name="adult_short">Der Code braucht mindestens 4 Ziffern.</string>
+    <string name="adult_wait">Zu oft falsch. Warte 5 Minuten.</string>
+    <string name="adult_lock_again">Bereich wieder sperren</string>
+    <string name="server_offer">Ersatz: Ein kostenloser Server im Internet antwortet statt deines Handys. Das ist langsam, oft 20 Sekunden und mehr. Fremde Freiwillige (AI Horde) könnten mitlesen. Schreib dort nichts Privates.</string>
+    <string name="server_locked">Der Ersatz über einen Server ist nur im Bereich für Erwachsene zu haben.</string>
+    <string name="server_on">Einverstanden, Server benutzen</string>
+    <string name="server_off">Server ausschalten</string>
 </resources>

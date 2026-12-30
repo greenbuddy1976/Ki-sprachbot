@@ -290,7 +290,7 @@ fun ChatScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(ChatPersona.entries) { persona ->
+                items(ChatPersona.entries.filter { it != ChatPersona.OPEN || state.isAdult }) { persona ->
                     val label = when (persona) {
                         ChatPersona.LISTENER -> stringResource(R.string.persona_listener_name)
                         ChatPersona.FACTS -> stringResource(R.string.persona_facts_name)
