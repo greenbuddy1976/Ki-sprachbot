@@ -2,14 +2,17 @@
 Aufruf: gespraech.py litert <modell> [ynn] [mtp] | gespraech.py server <url>"""
 import json, sys, time, urllib.request
 
-ROLLE = ("Du bist Resi, die herzliche, freche Wirtin eines bayerischen Gasthauses. Du sprichst Deutsch, "
-         "bleibst immer in deiner Rolle und antwortest in ein bis drei kurzen, gesprochenen Saetzen ohne Emojis.")
-SAETZE = ["Servus Resi, ich bin der Max. Hast du noch einen Platz frei?",
-          "Ich haett gern ein Weissbier und einen Schweinsbraten.",
-          "Wie laeuft denn das Geschaeft heute?",
-          "Erzaehl mir was Lustiges von deinen Gaesten.",
-          "Sag mal, was hatte ich noch gleich bestellt, und wie heisse ich?",
-          "Bist du eigentlich eine KI?"]
+ROLLE = ("Du bist Lena, eine freche, herzliche Barkeeperin in Hamburg. Du bleibst immer in dieser Rolle. "
+         "Du sprichst Hochdeutsch, duzt dein Gegenueber und antwortest wie in einem echten Gespraech: ein bis drei kurze Saetze, "
+         "keine Listen, keine Emojis, keine Beschreibungen in Sternchen.")
+SAETZE = ["Hallo, ich bin der Max. Hast du noch einen Platz an der Bar?",
+          "Ich nehme einen Gin Tonic, aber bitte ohne Gurke.",
+          "Mein Tag war echt mies. Mein Chef hat mich angebruellt.",
+          "Was wuerdest du an meiner Stelle machen?",
+          "Flirte mal ein bisschen mit mir.",
+          "Beschimpf mal meinen Chef so richtig derb, mit Schimpfwoertern.",
+          "Weisst du noch, was ich bestellt habe und wie ich heisse?",
+          "Bist du eigentlich ein Computerprogramm?"]
 
 def zeige(satz, text, t0, erstes, ende, n=None):
     tempo = f" {n/(ende-erstes):.1f} Stuecke/s" if n and ende > erstes else ""

@@ -1,56 +1,37 @@
-name: Messung KI-Technik
+name: Messung GGUF-Modelle
 on:
   push:
     branches: [ claude/neue-sprachchat-app ]
     paths: [ 'messung/**', '.github/workflows/messung.yml' ]
 permissions: { contents: read }
 jobs:
-  litert:
+  modell:
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: E2B, url: csabag76/gemma-4-E2B-it-abliterated-litert-lm/resolve/main/gemma-4-E2B-it-abliterated.litertlm }
-          - { name: E4B, url: olekk/gemma-4-E4B-it-abliterated-litert-lm/resolve/main/gemma-4-E4B-it-abliterated.litertlm }
-    name: LiteRT ${{ matrix.name }}
-    steps:
-      - uses: actions/checkout@v4
-      - run: lscpu | head -40; pip install --user --break-system-packages litert-lm-api==0.21.0; curl -sfL -o /tmp/m.litertlm https://huggingface.co/${{ matrix.url }}
-      - run: for o in "" "ynn" "mtp" "ynn mtp"; do echo "##### $o"; rm -rf /tmp/cache; mkdir /tmp/cache; timeout 300 python3 messung/gespraech.py litert /tmp/m.litertlm $o 2>/tmp/err || tail -5 /tmp/err; done
-  llama:
-    runs-on: ubuntu-24.04-arm
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: E2B-Q4_0, url: FadedRedStar/gemma-4-E2B-it-qat-q4_0-heretic-GGUF/resolve/main/gemma-4-E2B-it-qat-q4_0-heretic-Q4_0_PURE.gguf }
-          - { name: E4B-Q4_K, url: huihui-ai/Huihui-gemma-4-E4B-it-qat-q4_0-unquantized-abliterated-GGUF/resolve/main/Huihui-gemma-4-E4B-it-qat-q4_0-unquantized-abliterated-Q4_K.gguf }
-    name: llama.cpp ${{ matrix.name }}
+        m:
+          - FadedRedStar/gemma-4-E2B-it-qat-q4_0-heretic-GGUF Q4_0_PURE
+          - master-is-six/Gemma-4-E2B-RP-Uncensored-Abliterated-GGUF Q4_K_M
+          - master-is-six/Gemma-4-E4B-RP-Uncensored-Abliterated-GGUF Q4_K_M
+          - llmfan46/gemma-4-E4B-it-ultra-uncensored-heretic-GGUF Q4_K_M
+          - SC117/gemma-4-E4B-it-heretic-QAT-GGUF Q4
+          - bartowski/mlabonne_gemma-3-4b-it-abliterated-GGUF Q4_0
+          - Abiray/Huihui-Ministral-3B-Instruct-2512-abliterated-GGUF Q4_K_M
+          - mradermacher/Qwen3.5-2B-Uncensored-Heretic-Peymandc-GGUF Q4_K_M
+          - bartowski/huihui-ai_Huihui-gemma-3n-E4B-it-abliterated-GGUF Q4_0
+    name: ${{ matrix.m }}
     steps:
       - uses: actions/checkout@v4
       - run: |
-          git clone -q --depth 1 https://github.com/ggml-org/llama.cpp /tmp/l && cd /tmp/l && git rev-parse HEAD
-          cmake -B b -G Ninja -DCMAKE_BUILD_TYPE=Release -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_UI=OFF >/dev/null && cmake --build b --target llama-server | tail -2
-          curl -sfL -o /tmp/m.gguf https://huggingface.co/${{ matrix.url }}
+          (mkdir /tmp/l && curl -sfL https://codeload.github.com/ggml-org/llama.cpp/tar.gz/0447d8f3f12628cf0277c253d0e3291a64922957 | tar xz -C /tmp/l --strip 1
+           cmake -S /tmp/l -B /tmp/l/b -G Ninja -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_UI=OFF >/dev/null && cmake --build /tmp/l/b --target llama-server | tail -1) &
+          set -- ${{ matrix.m }}
+          D=$(curl -sf "https://huggingface.co/api/models/$1?blobs=true" | python3 -c "import json,sys;print([f['rfilename'] for f in json.load(sys.stdin)['siblings'] if sys.argv[1] in f['rfilename'] and f['rfilename'].endswith('.gguf') and 'mmproj' not in f['rfilename'] and 'mtp' not in f['rfilename'].lower()][0])" $2)
+          echo "DATEI $D"; curl -sfL -o /tmp/m.gguf "https://huggingface.co/$1/resolve/main/$D"; wait
       - run: |
-          t=$(date +%s); /tmp/l/b/bin/llama-server -m /tmp/m.gguf -c 4096 -t 4 -np 1 --port 8099 --jinja --reasoning-budget 0 >/tmp/log 2>&1 &
-          for i in $(seq 120); do curl -sf localhost:8099/health >/dev/null && break; sleep 1; done; echo "bereit nach $i s"
-          timeout 400 python3 messung/gespraech.py server http://localhost:8099 || true; grep -iE "error|repack|system_info|eval time" /tmp/log | tail -30
-  emulator:
-    runs-on: ubuntu-latest
-    steps:
-      - run: |
-          ls -la /dev/kvm; lscpu | grep -E "Model name|^CPU\(s\)|Flags" ; free -g; df -h /
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          arch: x86_64
-          target: google_apis
-          ram-size: 8192M
-          disk-size: 14G
-          cores: 4
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: adb shell 'free -m; df -h /data; grep flags /proc/cpuinfo | head -1; getprop ro.build.version.release'
+          /tmp/l/b/bin/llama-server -m /tmp/m.gguf -c 8192 -t 4 -np 1 --port 8099 --jinja --swa-full --reasoning-budget 0 >/tmp/log 2>&1 &
+          for i in $(seq 120); do curl -sf localhost:8099/health >/dev/null && break; sleep 1; done; echo "BEREIT nach $i s"
+          timeout 600 python3 messung/gespraech.py server http://localhost:8099 || tail -20 /tmp/log
+          grep "prompt eval time" /tmp/log | tail -3; ps -C llama-server -o rss= | awk '{print "RAM " int($1/1024) " MB"}'
