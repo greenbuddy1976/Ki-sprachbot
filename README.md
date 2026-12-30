@@ -6,8 +6,8 @@ Offene Android-Sprach-Chat-App (Kotlin & Jetpack Compose), optimiert für **Sams
 - **Sprach-Chat & Live-Telefonat-Modus** (Hörer-Symbol oben im Chat):
   - **Echtzeit-Anruf (Online · Gemini Live)** mit direktem Sprechen & Dazwischenreden
   - **Freisprechen (Lokal / Hybrid)** mit automatischer Gesprächsschleife ohne Tippen
-- **Reiter „Stimmen“**: 8 natürliche Gemini-KI-Stimmen zum Probehören (online) + alle installierten deutschen Samsung-/Android-Systemstimmen (offline)
-- **Weibliche Offline-Stimmen & Offline-Spracherkennung** (Piper und Whisper) mit großen Download-Knöpfen im Reiter „Stimmen“
+- **Reiter „Stimmen“**: zwei natürliche Stimmen (Klara und Jonas, aus [tiny-voca-de](https://github.com/marselnenaj/tiny-voca-de)) sind schon in der App und brauchen kein Internet
+- **Weitere Stimmen** (Piper und die Stimmen des Geräts) hinter „Weitere Stimmen zeigen“, dazu **Offline-Spracherkennung** (Whisper) mit großen Download-Knöpfen
 - **Reiter „Modelle“**: Große Knöpfe zum Herunterladen von zwei abliterierten (unzensierten) Modellen, Suche nach weiteren passenden Modellen auf Hugging Face, Import eigener Dateien (`.litertlm`, `.task`, `.bin`)
 - **Nachschauen im Internet, aber nur mit Erlaubnis**: Das lokale Modell entscheidet selbst, wann es etwas nachschauen muss, und fragt vorher (Knöpfe „Live-Internetsuche“ / „Lokal“ oder gesprochen). Gesucht wird ohne Jugendfilter über Scaff, bei Wetter über Open-Meteo, bei Nachrichten über die Tagesschau. Nur die Suchwörter verlassen das Gerät; Scaff speichert Anfragen samt IP-Adresse bis zu 12 Monate. Danach geht es offline weiter
 - **Barrierefreiheit**: Option **„Große Schrift (Sehhilfe)“** in den Einstellungen
@@ -32,6 +32,7 @@ Wichtige Dateien sind übersichtlich aufgeteilt:
 - **Hugging-Face-Suche:** `app/src/main/java/com/example/ai/HuggingFaceModels.kt`
 
 ### Offline-Sprache mit sherpa-onnx
+- **Eingebaute Stimmen** (Klara, Jonas): `app/src/main/assets/voices/`, werden beim ersten Sprechen einmal nach `filesDir/voices/` kopiert.
 - **Piper-Stimmen** (Kerstin, Ramona, Eva): Download im Reiter **Stimmen**, Ablage in `filesDir/voices/`.
 - **Whisper-Spracherkennung**: `primeline/whisper-large-v3-turbo-german` (ca. 1 GB) oder kompakt `whisper-small` (ca. 380 MB), Ablage in `filesDir/whisper/`.
 - `tiantiaf/voxlect-german-dialect-whisper-small` ist **nicht** eingebaut: Das Modell benennt nur den Dialekt einer Aufnahme und kann keinen Text schreiben.
