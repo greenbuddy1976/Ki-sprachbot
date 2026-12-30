@@ -210,12 +210,14 @@
     <string name="adult_question">Wie lautet der Geheimcode?</string>
     <string name="adult_only">Dieser Bereich ist nur für Erwachsene. Wenn du den Geheimcode nicht kennst, geh bitte zurück.</string>
     <string name="adult_create">Denk dir einen Geheimcode aus</string>
-    <string name="adult_create_hint">Dieser Bereich ist nur für Erwachsene. Eltern: Legt den Code selbst fest, bevor ihr das Handy weitergebt. Mindestens 4 Ziffern. Vergessen? Dann hilft nur, die Daten der App zu löschen.</string>
+    <string name="adult_create_hint">Dieser Bereich ist nur für Erwachsene. Eltern: Legt den Code selbst fest, bevor ihr das Handy weitergebt. Mindestens 4 Zeichen, Zahlen und Buchstaben gehen. Vergessen? Dann hilft nur, die Daten der App zu löschen.</string>
     <string name="adult_code">Geheimcode</string>
     <string name="adult_ok">Öffnen</string>
     <string name="adult_back">Zurück</string>
     <string name="adult_wrong">Der Geheimcode stimmt nicht.</string>
-    <string name="adult_short">Der Code braucht mindestens 4 Ziffern.</string>
+    <string name="adult_short">Der Code braucht mindestens 4 Zeichen.</string>
+    <string name="adult_show">Code anzeigen</string>
+    <string name="adult_hide">Code verstecken</string>
     <string name="adult_wait">Zu oft falsch. Warte 5 Minuten.</string>
     <string name="adult_lock_again">Bereich wieder sperren</string>
     <string name="server_offer">Ersatz: Ein kostenloser Server im Internet antwortet statt deines Handys. Das ist langsam, oft 20 Sekunden und mehr. Fremde Freiwillige (AI Horde) könnten mitlesen. Schreib dort nichts Privates.</string>

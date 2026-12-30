@@ -37,7 +37,9 @@ class AdultLock(
     val isUnlocked: Boolean get() = hasCode && prefs.getBoolean(KEY_UNLOCKED, false)
 
     /** Sets the code if there is none yet, otherwise checks it. */
-    fun unlock(code: String): Result {
+    fun unlock(input: String): Result {
+        // Keyboards like to add capital letters and spaces.
+        val code = input.filterNot(Char::isWhitespace).lowercase()
         if (!hasCode) {
             if (code.length < MIN_LENGTH) return Result.TOO_SHORT
             val salt = ByteArray(16).also(SecureRandom()::nextBytes)

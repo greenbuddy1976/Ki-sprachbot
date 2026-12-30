@@ -38,8 +38,8 @@ android {
     create("junior") {
       dimension = "audience"
       applicationIdSuffix = ".junior"
-      buildConfigField("String", "PRESET_CODE_SALT", "\"JPcEtxul0s47Rye2gTWs9g==\"")
-      buildConfigField("String", "PRESET_CODE_HASH", "\"FdjTQnlsuySaiNGAdaz0bxgMHiQ=\"")
+      buildConfigField("String", "PRESET_CODE_SALT", "\"pBi4aQNL8pwYjlwtLfEnAg==\"")
+      buildConfigField("String", "PRESET_CODE_HASH", "\"Fwqc8njPoJe6349WENxry75gZvQ=\"")
     }
   }
 

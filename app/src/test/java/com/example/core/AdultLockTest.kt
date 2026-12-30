@@ -41,6 +41,14 @@ class AdultLockTest {
   }
 
   @Test
+  fun `letters work and capitals or spaces do not matter`() {
+    assertEquals(Result.UNLOCKED, lock().unlock("7 oder Acht"))
+    lock().lock()
+    assertEquals(Result.WRONG, lock().unlock("78"))
+    assertEquals(Result.UNLOCKED, lock().unlock("7oderacht"))
+  }
+
+  @Test
   fun `guessing is slowed down`() {
     lock().unlock("4711")
     lock().lock()

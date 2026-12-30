@@ -5,13 +5,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -26,6 +31,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.AdultLock
@@ -48,6 +54,7 @@ private fun InfoCard(content: @Composable () -> Unit) {
 @Composable
 internal fun AdultLockCard(hasCode: Boolean, onUnlock: (String) -> AdultLock.Result) {
     var isAsking by remember { mutableStateOf(false) }
+    var isReadable by remember { mutableStateOf(!hasCode) }
     var code by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<AdultLock.Result?>(null) }
     InfoCard {
@@ -70,15 +77,23 @@ internal fun AdultLockCard(hasCode: Boolean, onUnlock: (String) -> AdultLock.Res
         OutlinedTextField(
             value = code,
             onValueChange = { text ->
-                code = text.filter(Char::isDigit).take(12)
+                code = text.take(60)
                 result = null
             },
             textStyle = BigTitle,
             label = { Text(stringResource(R.string.adult_code), style = BigText) },
             singleLine = true,
-            // A new code stays readable, so that nobody locks themselves out with a typing mistake.
-            visualTransformation = if (hasCode) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            visualTransformation = if (isReadable) VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            trailingIcon = {
+                IconButton(onClick = { isReadable = !isReadable }, modifier = Modifier.size(56.dp).testTag("adult_eye")) {
+                    Icon(
+                        if (isReadable) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                        contentDescription = stringResource(if (isReadable) R.string.adult_hide else R.string.adult_show),
+                        modifier = Modifier.size(36.dp)
+                    )
+                }
+            },
             modifier = Modifier.fillMaxWidth().testTag("adult_code")
         )
         val message = when (result) {
