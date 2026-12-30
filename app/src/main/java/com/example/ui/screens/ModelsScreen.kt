@@ -58,7 +58,6 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.local.LocalModelEntity
-import com.example.data.local.StimmKiRepository
 import com.example.ui.StimmKiUiState
 import java.util.Locale
 
@@ -66,6 +65,7 @@ import java.util.Locale
 fun ModelsScreen(
     state: StimmKiUiState,
     onImportModel: (Uri) -> Unit,
+    hubModelActions: HubModelActions,
     onToggleActiveModel: (LocalModelEntity) -> Unit,
     onDeleteModel: (LocalModelEntity) -> Unit,
     onUnloadEngine: () -> Unit,
@@ -185,11 +185,13 @@ fun ModelsScreen(
                 }
             }
 
+            hubModelsSection(state, hubModelActions)
+
             // Import Action
             item {
                 Button(
                     onClick = { filePickerLauncher.launch(arrayOf("*/*")) },
-                    enabled = !state.isImportingModel && state.localModels.size < StimmKiRepository.MAX_LOCAL_MODELS,
+                    enabled = !state.isImportingModel,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)

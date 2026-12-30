@@ -112,6 +112,7 @@ dependencies {
   implementation(libs.mediapipe.tasks.genai)
   implementation(variantOf(libs.sherpa.onnx) { artifactType("aar") })
   implementation(libs.commons.compress)
+  implementation(libs.litertlm.android)
   implementation(libs.converter.moshi)
   implementation(libs.firebase.ai)
   // Uncomment to use Firestore:

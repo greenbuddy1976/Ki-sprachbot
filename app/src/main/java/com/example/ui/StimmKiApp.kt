@@ -42,6 +42,7 @@ import com.example.core.NetworkMode
 import com.example.core.VoiceEngineMode
 import com.example.ui.screens.CallOverlay
 import com.example.ui.screens.ChatScreen
+import com.example.ui.screens.HubModelActions
 import com.example.ui.screens.ModelsScreen
 import com.example.ui.screens.OfflineSpeechActions
 import com.example.ui.screens.SettingsScreen
@@ -193,6 +194,15 @@ fun StimmKiApp(
                         AppDestination.MODELS -> ModelsScreen(
                             state = state,
                             onImportModel = viewModel::importLocalModel,
+                            hubModelActions = HubModelActions(
+                                onDownload = viewModel::downloadHubModel,
+                                onUse = viewModel::useHubModel,
+                                onDelete = viewModel::deleteHubModel,
+                                onCancelDownload = viewModel::cancelModelDownload,
+                                onSearch = viewModel::searchHubModels,
+                                onSearchUncensored = viewModel::searchUncensoredHubModels,
+                                onDismissError = viewModel::dismissModelError
+                            ),
                             onToggleActiveModel = viewModel::toggleActiveModel,
                             onDeleteModel = viewModel::deleteModel,
                             onUnloadEngine = viewModel::unloadLocalEngine,
@@ -231,6 +241,7 @@ fun StimmKiApp(
                 ChatPersona.FACTS -> stringResource(R.string.persona_facts_name)
                 ChatPersona.ROLEPLAY -> stringResource(R.string.persona_roleplay_name)
                 ChatPersona.TECH -> stringResource(R.string.persona_tech_name)
+                ChatPersona.OPEN -> stringResource(R.string.persona_open_name)
             }
             CallOverlay(
                 callState = state.callState,

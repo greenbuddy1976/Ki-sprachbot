@@ -8,7 +8,7 @@ Offene Android-Sprach-Chat-App (Kotlin & Jetpack Compose), optimiert für **Sams
   - **Freisprechen (Lokal / Hybrid)** mit automatischer Gesprächsschleife ohne Tippen
 - **Reiter „Stimmen“**: 8 natürliche Gemini-KI-Stimmen zum Probehören (online) + alle installierten deutschen Samsung-/Android-Systemstimmen (offline)
 - **Weibliche Offline-Stimmen & Offline-Spracherkennung** (Piper und Whisper) mit großen Download-Knöpfen im Reiter „Stimmen“
-- **Reiter „Modelle“**: Import für bis zu 3 reguläre, kompatible On-Device-Modelldateien (`.task`, `.bin`, `.litertlm`) über den Android-Dateimanager
+- **Reiter „Modelle“**: Große Knöpfe zum Herunterladen von zwei abliterierten (unzensierten) Modellen, Suche nach weiteren passenden Modellen auf Hugging Face, Import eigener Dateien (`.litertlm`, `.task`, `.bin`)
 - **Automatische Online-Recherche**: Bei aktuellen Fragen springen Wikipedia & Gemini (Firebase AI Logic) kurz ein und kehren danach in den Offline-Status zurück
 - **Barrierefreiheit**: Option **„Große Schrift (Sehhilfe)“** in den Einstellungen
 
@@ -28,7 +28,8 @@ Wichtige Dateien sind übersichtlich aufgeteilt:
 - **Spracherkennung (Mikrofon):** `app/src/main/java/com/example/voice/SpeechInputManager.kt`
 - **Sprachausgabe (Stimme / TTS):** `app/src/main/java/com/example/voice/SpeechOutputManager.kt`
 - **Gemini Live-Telefonat:** `app/src/main/java/com/example/voice/GeminiLiveCallManager.kt`
-- **Lokales Modell (MediaPipe):** `app/src/main/java/com/example/ai/LocalLlmEngine.kt`
+- **Lokales Modell (LiteRT-LM für `.litertlm`, MediaPipe für `.task`/`.bin`):** `app/src/main/java/com/example/ai/LocalLlmEngine.kt`
+- **Hugging-Face-Suche:** `app/src/main/java/com/example/ai/HuggingFaceModels.kt`
 
 ### Offline-Sprache mit sherpa-onnx
 - **Piper-Stimmen** (Kerstin, Ramona, Eva): Download im Reiter **Stimmen**, Ablage in `filesDir/voices/`.

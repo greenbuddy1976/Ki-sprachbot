@@ -6,6 +6,9 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ai.GeminiResearchEngine
+import com.example.ai.HubModel
+import com.example.ai.HubSearchState
+import com.example.ai.HuggingFaceModels
 import com.example.ai.HybridChatEngine
 import com.example.ai.LocalLlmEngine
 import com.example.ai.WikipediaResearchClient
@@ -99,6 +102,7 @@ data class StimmKiUiState(
     val selectedPiperVoiceId: String = OfflineSpeechCatalog.DEFAULT_VOICE_ID,
     val selectedWhisperModelId: String? = null,
     val offlineModels: OfflineModelsState = OfflineModelsState(),
+    val hubSearch: HubSearchState = HubSearchState(),
     val availableGermanVoices: List<DeviceVoiceInfo> = emptyList(),
     val previewingVoiceKey: String? = null,
     val loadingVoiceKey: String? = null,
@@ -153,6 +157,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
     private val _selectedSystemVoiceName = MutableStateFlow(prefs.selectedSystemVoiceName)
     private val _selectedPiperVoiceId = MutableStateFlow(prefs.selectedPiperVoiceId)
     private val _selectedWhisperModelId = MutableStateFlow(prefs.selectedWhisperModelId)
+    private val _hubSearch = MutableStateFlow(HubSearchState())
     private val _activeModelId = MutableStateFlow(prefs.activeModelId)
     private val _isImportingModel = MutableStateFlow(false)
     private val _importFeedback = MutableStateFlow<String?>(null)
@@ -163,6 +168,8 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
     private val _errorMessage = MutableStateFlow<String?>(null)
     private val _callState = MutableStateFlow(CallUiState())
 
+    private val hubModels = HuggingFaceModels()
+    private var hubSearchJob: Job? = null
     private var generationJob: Job? = null
     private var bannerJob: Job? = null
     private var callTimerJob: Job? = null
@@ -302,7 +309,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
             selectedWhisperModelId = whisperId,
             offlineModels = models
         )
-    }.stateIn(
+    }.combine(_hubSearch) { state, search -> state.copy(hubSearch = search) }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = StimmKiUiState()
@@ -576,7 +583,10 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
         offlineRestartJob?.cancel()
 
         val canLive = networkMonitor.isOnline() && _networkMode.value != NetworkMode.OFFLINE_ONLY
-        val useLive = preferLive && canLive
+        // A live call always talks to Gemini, so the open style with its own model stays local.
+        val staysOpen = _activePersona.value == ChatPersona.OPEN && _activeModelId.value != null &&
+            _networkMode.value != NetworkMode.ONLINE
+        val useLive = preferLive && canLive && !staysOpen
 
         _callState.value = CallUiState(
             isActive = true,
@@ -916,6 +926,50 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
             _isImportingModel.value = false
+        }
+    }
+
+    fun searchHubModels(query: String) = runHubSearch { hubModels.search(query) }
+
+    fun searchUncensoredHubModels() = runHubSearch { hubModels.searchUncensored() }
+
+    private fun runHubSearch(search: suspend () -> List<HubModel>) {
+        hubSearchJob?.cancel()
+        hubSearchJob = viewModelScope.launch {
+            _hubSearch.value = HubSearchState(isLoading = true)
+            _hubSearch.value = try {
+                HubSearchState(results = search())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Hugging Face search failed", e)
+                HubSearchState(error = "Hugging Face ist gerade nicht erreichbar. Bitte prüfe dein Internet.")
+            }
+        }
+    }
+
+    fun downloadHubModel(model: HubModel) {
+        val target = repository.downloadTarget(model.localFileName)
+        modelStore.download(model.id, model.file, target) { useHubModel(model) }
+    }
+
+    /** Activates a downloaded model and, for uncensored ones, the matching open style. */
+    fun useHubModel(model: HubModel) {
+        viewModelScope.launch {
+            val file = repository.downloadTarget(model.localFileName)
+            val entity = repository.registerDownloadedModel(file, model.displayName)
+            _activeModelId.value = entity.id
+            prefs.activeModelId = entity.id
+            if (model.isUncensored) selectPersona(ChatPersona.OPEN)
+            showTransientBanner("Aktiv: ${model.displayName}")
+        }
+    }
+
+    fun deleteHubModel(model: HubModel) {
+        viewModelScope.launch {
+            repository.registerDownloadedModel(
+                repository.downloadTarget(model.localFileName), model.displayName
+            ).let(::deleteModel)
         }
     }
 

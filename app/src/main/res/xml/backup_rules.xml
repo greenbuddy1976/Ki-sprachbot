@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Downloaded models exceed the backup quota and can be downloaded again. -->
 <full-backup-content>
+    <exclude domain="file" path="models/" />
     <exclude domain="file" path="voices/" />
     <exclude domain="file" path="whisper/" />
 </full-backup-content>

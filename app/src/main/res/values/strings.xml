@@ -74,20 +74,19 @@
 
     <!-- Models Screen -->
     <string name="models_title">Lokale Modelle</string>
-    <string name="models_subtitle">Offizielle, kompatible On-Device-Modelldateien (.task / .bin / .litertlm) direkt auf deinem Gerät verwalten und offline wechseln.</string>
+    <string name="models_subtitle">Modelle herunterladen oder als Datei importieren (.litertlm, .task, .bin) und offline benutzen.</string>
     <string name="models_import_button">Modelldatei importieren</string>
     <string name="models_importing">Modelldatei wird in den App-Speicher kopiert…</string>
     <string name="models_empty_title">Noch keine lokalen Dateien</string>
-    <string name="models_empty_body">Wähle über den Android-Dateimanager bis zu 3 reguläre MediaPipe/LiteRT-Modelldateien aus (z. B. offizielle Gemma-2B- oder 4B-Dateien im .task-Format). Die Dateien bleiben vollständig privat in deinem App-Speicher.</string>
+    <string name="models_empty_body">Lade oben ein Modell herunter oder importiere eine Datei, die schon auf deinem Gerät liegt. Alles bleibt privat in deinem App-Speicher.</string>
     <string name="models_active_badge">Aktiv</string>
     <string name="models_activate">Aktivieren</string>
     <string name="models_deactivate">Deaktivieren</string>
     <string name="models_delete_cd">Modell löschen</string>
-    <string name="models_slot_info">%1$d / 3 lokale Speicherplätze belegt</string>
+    <string name="models_slot_info">%1$d lokale Modelle gespeichert</string>
     <string name="models_device_hint_title">Empfehlung für deine Geräte</string>
-    <string name="models_device_hint_body">Galaxy Fold &amp; Galaxy Tab S8 Ultra 5G: Quantisierte 2B- bis 4B-Modelle (.task, INT4) laufen flüssig im RAM. Wähle nach Möglichkeit offizielle, sicherheitsgeprüfte Modelle von Google AI Edge oder Hugging Face LiteRT.</string>
-    <string name="models_policy_note">Aus Sicherheits- und Stabilitätsgründen unterstützt StimmKI reguläre Modelldateien als Daten (kein Nachladen ausführbaren Codes). Standardmäßig bleiben normale Sicherheitsrichtlinien aktiv.</string>
-    <string name="models_error_limit">Es sind bereits 3 lokale Modelle gespeichert. Lösche zuerst eines, um ein weiteres zu importieren.</string>
+    <string name="models_device_hint_body">Je größer das Modell, desto mehr Arbeitsspeicher braucht es und desto langsamer antwortet es. Fang mit dem kleinen Modell an.</string>
+    <string name="models_policy_note">StimmKI lädt Modelle nur als Daten und prüft jeden Download auf Vollständigkeit. Unzensierte Modelle antworten ungefiltert: Verlass dich bei Gesundheit, Medikamenten und Sicherheit nicht auf sie.</string>
     <string name="models_error_ext">Bitte wähle eine kompatible Modelldatei (.task, .bin oder .litertlm).</string>
     <string name="models_unload_engine">Arbeitsspeicher freigeben</string>
     <string name="models_engine_loaded">Engine im RAM geladen</string>
@@ -178,4 +177,16 @@
     <string name="whisper_hint">Whisper schreibt ohne Internet mit, was du sagst. Sprich einfach los, nach einer kurzen Pause geht es von selbst weiter. Bairisch klappt nur teilweise.</string>
     <string name="whisper_use_android">Zurück zur Android-Erkennung</string>
     <string name="whisper_low_memory">Achtung: Dein Gerät hat %1$d GB Arbeitsspeicher, empfohlen sind %2$d GB. Die App könnte abstürzen.</string>
+
+    <!-- Hugging Face chat models -->
+    <string name="persona_open_name">Offen</string>
+    <string name="persona_open_desc">Direkt und ungefiltert, antwortet nur mit deinem Modell</string>
+    <string name="hub_title">Offene Modelle ohne Zensur</string>
+    <string name="hub_hint">Einmal im WLAN herunterladen, danach läuft alles auf deinem Gerät. Der Gesprächsstil „Offen“ schaltet sich dazu ein. Ab 18: Die Antworten sind ungefiltert und können falsch oder gefährlich sein.</string>
+    <string name="hub_search_title">Mehr von Hugging Face</string>
+    <string name="hub_search_hint">Zeigt nur Modelle, deren Format die App laden kann.</string>
+    <string name="hub_search_uncensored">Unzensierte zeigen</string>
+    <string name="hub_search_label">Modellname</string>
+    <string name="hub_search_button">Suchen</string>
+    <string name="hub_search_empty">Nichts Passendes gefunden. Probiere ein anderes Wort, zum Beispiel „gemma“ oder „qwen“.</string>
 </resources>

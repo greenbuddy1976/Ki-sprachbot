@@ -74,9 +74,9 @@ data class OfflineSpeechActions(
 )
 
 // Deliberately larger than the app theme: these sections are made for users with low vision.
-private val BigTitle = TextStyle(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
-private val BigText = TextStyle(fontSize = 20.sp, lineHeight = 28.sp)
-private val BigButtonText = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
+internal val BigTitle = TextStyle(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
+internal val BigText = TextStyle(fontSize = 20.sp, lineHeight = 28.sp)
+internal val BigButtonText = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
 
 fun LazyListScope.offlineSpeechSections(state: StimmKiUiState, actions: OfflineSpeechActions) {
     val models = state.offlineModels
@@ -152,7 +152,7 @@ fun LazyListScope.offlineSpeechSections(state: StimmKiUiState, actions: OfflineS
 }
 
 @Composable
-private fun SectionHeader(title: String, hint: String) {
+internal fun SectionHeader(title: String, hint: String) {
     Column(modifier = Modifier.padding(top = 8.dp)) {
         Text(title, style = BigTitle, modifier = Modifier.semantics { heading() })
         Spacer(Modifier.height(4.dp))
@@ -161,7 +161,7 @@ private fun SectionHeader(title: String, hint: String) {
 }
 
 @Composable
-private fun ErrorCard(message: String, onDismiss: () -> Unit) {
+internal fun ErrorCard(message: String, onDismiss: () -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
@@ -176,7 +176,7 @@ private fun ErrorCard(message: String, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun ModelCard(
+internal fun ModelCard(
     id: String,
     title: String,
     description: String,
@@ -309,7 +309,7 @@ private fun BigStatus(text: String) {
 }
 
 @Composable
-private fun BigButton(text: String, onClick: () -> Unit, testTag: String, icon: ImageVector? = null) {
+internal fun BigButton(text: String, onClick: () -> Unit, testTag: String, icon: ImageVector? = null) {
     Button(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
@@ -319,7 +319,7 @@ private fun BigButton(text: String, onClick: () -> Unit, testTag: String, icon: 
 }
 
 @Composable
-private fun BigOutlinedButton(text: String, onClick: () -> Unit, testTag: String, icon: ImageVector? = null) {
+internal fun BigOutlinedButton(text: String, onClick: () -> Unit, testTag: String, icon: ImageVector? = null) {
     OutlinedButton(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
@@ -340,7 +340,7 @@ private fun BigButtonContent(text: String, icon: ImageVector?) {
 
 /** Android may freeze the app when the screen turns off, which would interrupt a long download. */
 @Composable
-private fun KeepScreenOn() {
+internal fun KeepScreenOn() {
     val view = LocalView.current
     DisposableEffect(view) {
         view.keepScreenOn = true
@@ -349,7 +349,7 @@ private fun KeepScreenOn() {
 }
 
 @Composable
-private fun deviceRamGb(): Int {
+internal fun deviceRamGb(): Int {
     val context = LocalContext.current
     return remember(context) {
         val info = ActivityManager.MemoryInfo()

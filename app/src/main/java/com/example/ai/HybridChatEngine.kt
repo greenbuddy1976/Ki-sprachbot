@@ -39,8 +39,11 @@ class HybridChatEngine(
         onStatus: (String) -> Unit,
         onStreamDelta: (String) -> Unit
     ): Result<HybridReply> {
-        // 1. Strict offline mode
-        if (networkMode == NetworkMode.OFFLINE_ONLY) {
+        // 1. Local only: strict offline mode, or the open style, which must not be handed over to
+        // Gemini with its filters unless the user explicitly asks for online answers.
+        val staysOpen = persona == ChatPersona.OPEN && activeModel != null &&
+            networkMode != NetworkMode.ONLINE && !forceOnlineResearch
+        if (networkMode == NetworkMode.OFFLINE_ONLY || staysOpen) {
             if (activeModel == null) {
                 return Result.failure(
                     IllegalStateException(
@@ -49,7 +52,7 @@ class HybridChatEngine(
                 )
             }
             onStatus("Denkt lokal nach…")
-            return localEngine.generateLocalReply(activeModel, persona, history, prompt).map { text ->
+            return localEngine.generateLocalReply(activeModel, persona, history, prompt, onStreamDelta).map { text ->
                 HybridReply(
                     text = text.replace("[SUCHE_NOETIG]", "").trim(),
                     source = "local",
@@ -65,7 +68,7 @@ class HybridChatEngine(
 
         if (!needsOnlineFirst && activeModel != null) {
             onStatus("Denkt lokal nach…")
-            val localResult = localEngine.generateLocalReply(activeModel, persona, history, prompt)
+            val localResult = localEngine.generateLocalReply(activeModel, persona, history, prompt, onStreamDelta)
             if (localResult.isSuccess) {
                 val localText = localResult.getOrThrow()
                 val localUnsure = uncertaintyRegex.containsMatchIn(localText)
@@ -85,7 +88,7 @@ class HybridChatEngine(
         if (!isOnline) {
             return if (activeModel != null) {
                 onStatus("Offline · Lokales Modell…")
-                localEngine.generateLocalReply(activeModel, persona, history, prompt).map { text ->
+                localEngine.generateLocalReply(activeModel, persona, history, prompt, onStreamDelta).map { text ->
                     HybridReply(
                         text = text.replace("[SUCHE_NOETIG]", "").trim(),
                         source = "local",

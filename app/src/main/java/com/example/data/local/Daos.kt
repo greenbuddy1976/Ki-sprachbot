@@ -44,11 +44,11 @@ interface LocalModelDao {
     @Query("SELECT * FROM local_models ORDER BY importedAt DESC")
     fun observeModels(): Flow<List<LocalModelEntity>>
 
+    @Query("SELECT * FROM local_models WHERE fileName = :fileName LIMIT 1")
+    suspend fun getModelByFileName(fileName: String): LocalModelEntity?
+
     @Query("SELECT * FROM local_models WHERE id = :id LIMIT 1")
     suspend fun getModelById(id: Long): LocalModelEntity?
-
-    @Query("SELECT COUNT(*) FROM local_models")
-    suspend fun countModels(): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertModel(model: LocalModelEntity): Long

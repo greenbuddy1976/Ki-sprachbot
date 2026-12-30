@@ -77,10 +77,20 @@ class OfflineModelStore(
         model.files.all { File(whisperDir(model), it.name).length() == it.sizeBytes }
 
     fun download(voice: PiperVoice, onInstalled: () -> Unit) =
-        startDownload(voice.id, voice.downloadBytes, onInstalled) { installVoice(voice) }
+        startDownload(voice.id, voice.downloadBytes, { isInstalled(voice) }, onInstalled) { installVoice(voice) }
 
     fun download(model: WhisperModel, onInstalled: () -> Unit) =
-        startDownload(model.id, model.downloadBytes, onInstalled) { installWhisper(model) }
+        startDownload(model.id, model.downloadBytes, { isInstalled(model) }, onInstalled) {
+            installFiles(model.id, whisperDir(model), model.files)
+        }
+
+    /** Downloads one chat model to [target]; an interrupted download is continued. */
+    fun download(id: String, file: ModelFile, target: File, onInstalled: () -> Unit) {
+        val local = file.copy(name = target.name)
+        startDownload(id, file.sizeBytes, { target.length() == file.sizeBytes }, onInstalled) {
+            installFiles(id, checkNotNull(target.parentFile), listOf(local))
+        }
+    }
 
     fun cancelDownload(id: String) {
         jobs[id]?.cancel()
@@ -102,6 +112,7 @@ class OfflineModelStore(
     private fun startDownload(
         id: String,
         totalBytes: Long,
+        isComplete: () -> Boolean,
         onInstalled: () -> Unit,
         install: suspend () -> Unit
     ) {
@@ -114,7 +125,7 @@ class OfflineModelStore(
                 launch(Dispatchers.IO) { install() }.join()
                 coroutineContext.ensureActive()
                 refreshInstalled()
-                if (id in _state.value.installed) onInstalled()
+                if (isComplete()) onInstalled()
             } finally {
                 _state.update { it.copy(downloads = it.downloads - id) }
             }
@@ -168,20 +179,21 @@ class OfflineModelStore(
         }
     }
 
-    private suspend fun installWhisper(model: WhisperModel) = reportingErrors {
-        val dir = whisperDir(model).apply { mkdirs() }
-        val alreadyThere = model.files.sumOf { f ->
+    private suspend fun installFiles(id: String, dir: File, files: List<ModelFile>) = reportingErrors {
+        dir.mkdirs()
+        val totalBytes = files.sumOf { it.sizeBytes }
+        val alreadyThere = files.sumOf { f ->
             maxOf(File(dir, f.name).length(), File(dir, "${f.name}.part").length())
         }
-        requireFreeSpace(model.downloadBytes - alreadyThere)
+        requireFreeSpace(totalBytes - alreadyThere)
         var finished = 0L
-        for (file in model.files) {
+        for (file in files) {
             val target = File(dir, file.name)
             if (target.length() != file.sizeBytes) {
                 val part = File(dir, "${file.name}.part")
                 retrying {
                     downloadTo(file.url, part, expectedSize = file.sizeBytes) { done, _ ->
-                        setProgress(model.id, DownloadProgress(finished + done, model.downloadBytes))
+                        setProgress(id, DownloadProgress(finished + done, totalBytes))
                     }
                     if (sha256(part) != file.sha256) {
                         part.delete()

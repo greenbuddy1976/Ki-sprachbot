@@ -294,6 +294,7 @@ fun ChatScreen(
                         ChatPersona.FACTS -> stringResource(R.string.persona_facts_name)
                         ChatPersona.ROLEPLAY -> stringResource(R.string.persona_roleplay_name)
                         ChatPersona.TECH -> stringResource(R.string.persona_tech_name)
+                        ChatPersona.OPEN -> stringResource(R.string.persona_open_name)
                     }
                     FilterChip(
                         selected = state.activePersona == persona,
