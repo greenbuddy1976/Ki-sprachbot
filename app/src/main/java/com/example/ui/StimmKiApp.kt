@@ -259,7 +259,8 @@ fun StimmKiApp(
                 onHangUp = viewModel::endVoiceCall,
                 onToggleMute = viewModel::toggleCallMute,
                 onToggleSubtitles = viewModel::toggleCallSubtitles,
-                onSwitchMode = viewModel::switchCallMode
+                onSwitchMode = viewModel::switchCallMode,
+                isModelLoading = state.isEngineLoading
             )
         }
     }

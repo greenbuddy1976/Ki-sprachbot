@@ -11,6 +11,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -140,6 +142,7 @@ class SpeechOutputManager(
         if (piperVoice != null) {
             speakWithPiper(
                 voice = piperVoice,
+                sentences = Channel<String>(1).apply { trySend(SpeechText.clean(text)); close() },
                 text = text,
                 rate = rate,
                 pitch = pitch,
@@ -193,6 +196,7 @@ class SpeechOutputManager(
         if (!modelStore.isInstalled(voice)) return
         speakWithPiper(
             voice = voice,
+            sentences = Channel<String>(1).apply { trySend(SpeechText.clean(sampleText)); close() },
             text = sampleText,
             rate = rate,
             pitch = pitch,
@@ -200,6 +204,100 @@ class SpeechOutputManager(
             previewKey = key,
             loadingKey = key
         )
+    }
+
+    /** Loads the chosen voice early. */
+    fun preload(piperVoiceId: String?) {
+        val voice = OfflineSpeechCatalog.voice(piperVoiceId)?.takeIf(modelStore::isInstalled) ?: return
+        piperPlayer.preload(voice) { modelStore.prepare(voice) }
+    }
+
+    /**
+     * Reads an answer aloud while the model is still writing it. Only the app's own voices can do
+     * that; a voice of the phone speaks when the answer is complete.
+     */
+    inner class AnswerSpeech(
+        private val rate: Float,
+        private val pitch: Float,
+        private val piperVoiceId: String?,
+        private val systemVoiceName: String?
+    ) {
+        private val sentences = Channel<String>(Channel.UNLIMITED)
+        private var spokenUpTo = 0
+        private var job: Job? = null
+        private var isFinished = false
+        private var hasFailed = false
+
+        /** [text] is the whole answer so far. May be called from any thread. */
+        fun onText(text: String) {
+            scope.launch { if (!isFinished) queue(text) }
+        }
+
+        private fun queue(text: String) {
+            if (text.length < spokenUpTo) return
+            val (finished, length) = SpeechText.finishedSentences(text.substring(spokenUpTo))
+            spokenUpTo += length
+            finished.map(SpeechText::clean).filter { it.isNotBlank() }.forEach {
+                if (job == null) start()
+                sentences.trySend(it)
+            }
+        }
+
+        private fun start() {
+            val voice = OfflineSpeechCatalog.voice(piperVoiceId)?.takeIf(modelStore::isInstalled) ?: run {
+                hasFailed = true
+                job = Job().apply { complete() }
+                return
+            }
+            stop()
+            _voiceError.value = null
+            job = scope.launch {
+                try {
+                    piperPlayer.speak(
+                        voice = voice,
+                        prepareVoice = { modelStore.prepare(voice) },
+                        sentences = sentences,
+                        rate = rate.coerceIn(0.7f, 1.5f),
+                        pitch = pitch.coerceIn(0.8f, 1.3f),
+                        onPlaybackStart = { launch { _isSpeaking.value = true } }
+                    )
+                    _isSpeaking.value = false
+                    _speakingMessageId.value = null
+                    finishWithoutSpeech()
+                } catch (e: CancellationException) {
+                    throw e // stop() has already reset the state.
+                } catch (e: Exception) {
+                    Log.e(TAG, "Piper voice ${voice.id} failed", e)
+                    hasFailed = true
+                    _isSpeaking.value = false
+                    // finish() was already called, so nobody else will read the answer aloud.
+                    if (isFinished) finalText?.let { speakWithSystemTts(it, rate, pitch, null, null, null) }
+                }
+            }
+            activeSpeechJob = job
+        }
+
+        private var finalText: String? = null
+
+        /** The answer is complete. If the user stopped the voice meanwhile, it stays silent. */
+        fun finish(text: String, messageId: Long?, onFinished: (() -> Unit)? = null) {
+            if (isFinished) return
+            finalText = text
+            if (!hasFailed && job != null) {
+                if (job?.isCancelled == true) {
+                    isFinished = true
+                    return
+                }
+                pendingOnComplete = onFinished
+                _speakingMessageId.value = messageId
+                queue("$text\n")
+                isFinished = true
+                sentences.close()
+            } else {
+                isFinished = true
+                speak(text, rate, pitch, messageId, systemVoiceName, piperVoiceId, onFinished)
+            }
+        }
     }
 
     /** Stops playback and frees the Piper model, e.g. before a voice is deleted. */
@@ -210,6 +308,7 @@ class SpeechOutputManager(
 
     private fun speakWithPiper(
         voice: PiperVoice,
+        sentences: ReceiveChannel<String>,
         text: String,
         rate: Float,
         pitch: Float,
@@ -227,7 +326,7 @@ class SpeechOutputManager(
                 piperPlayer.speak(
                     voice = voice,
                     prepareVoice = { modelStore.prepare(voice) },
-                    text = cleanText,
+                    sentences = sentences,
                     rate = rate.coerceIn(0.7f, 1.5f),
                     pitch = pitch.coerceIn(0.8f, 1.3f),
                     onPlaybackStart = {

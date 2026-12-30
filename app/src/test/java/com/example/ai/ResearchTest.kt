@@ -23,6 +23,25 @@ class ResearchTest {
   }
 
   @Test
+  fun `an answer can ask for a search and is held back until that is clear`() {
+    for (text in listOf("", "SU", "SUCHE: Burg", "**WETTER: Lands")) assertTrue(text, ResearchDecision.mayBecomeSearch(text))
+    for (text in listOf("Servus", "Such dir was aus.", "Wetter ist schön")) assertFalse(text, ResearchDecision.mayBecomeSearch(text))
+    assertEquals("Wetter Landshut", ResearchDecision.parseAnswer("WETTER: Landshut\nIch weiß es nicht.", "?"))
+    assertEquals("Frage", ResearchDecision.parseAnswer("SUCHE: Stichworte", "Frage"))
+    assertNull(ResearchDecision.parseAnswer("Servus! Ich suche: nichts.", "?"))
+  }
+
+  @Test
+  fun `only questions about facts get the separate check`() {
+    for (q in listOf("Wer war Georg Elser?", "wann wurde die burg trausnitz gebaut", "Wie viele Einwohner hat Bad Aibling?", "Was kostet das neue Samsung Fold?")) {
+      assertTrue(q, ResearchDecision.isFactQuestion(q))
+    }
+    for (q in listOf("Servus, wie geht's dir?", "Wer bist du?", "Was machst du gerade?", "Erzähl mir einen Witz.", "Mir ist langweilig")) {
+      assertFalse(q, ResearchDecision.isFactQuestion(q))
+    }
+  }
+
+  @Test
   fun `spoken permission is understood`() {
     for (yes in listOf("Ja", "Ja bitte", "Na klar", "Okay, mach das", "Internet", "Live-Internetsuche", "Schau nach")) {
       assertEquals(yes, true, ResearchDecision.parseConsent(yes))

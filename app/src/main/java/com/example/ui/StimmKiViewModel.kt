@@ -48,6 +48,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -352,6 +353,13 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
         }
+        speechOutput.preload(activePiperVoiceId())
+        viewModelScope.launch {
+            _activeModelId.collectLatest { id ->
+                val model = id?.let { repository.getModelById(it) }?.takeIf(::isAllowed)
+                if (model != null) localEngine.warmUp(model)
+            }
+        }
         // While Whisper works, the hands-free call must not claim to be listening.
         viewModelScope.launch {
             speechInput.state.collect { input ->
@@ -579,10 +587,18 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
     private fun activePiperVoiceId(): String? =
         _selectedPiperVoiceId.value.takeIf { _voiceEngineMode.value == VoiceEngineMode.PIPER }
 
+    private fun answerSpeech() = speechOutput.AnswerSpeech(
+        rate = _speechRate.value,
+        pitch = _speechPitch.value,
+        piperVoiceId = activePiperVoiceId(),
+        systemVoiceName = _selectedSystemVoiceName.value
+    )
+
     fun stopSpeaking() = speechOutput.stop()
 
     fun startVoiceInput() {
         speechOutput.stop()
+        speechOutput.preload(activePiperVoiceId())
         speechInput.clearError()
         speechInput.startListening { spoken ->
             _composerText.value = spoken
@@ -777,6 +793,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
                     created
                 }
                 val history = repository.getMessagesOnce(sessionId)
+                val speech = answerSpeech()
                 repository.addMessage(sessionId, "user", spokenText, "user")
                 val activeModel = _activeModelId.value?.let { repository.getModelById(it) }?.takeIf(::isAllowed)
 
@@ -795,7 +812,11 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
                     onStatus = { _ -> },
                     onStreamDelta = { delta ->
                         if (_callState.value.isActive && !_callState.value.isLiveMode) {
-                            _callState.value = _callState.value.copy(assistantTranscript = delta)
+                            _callState.value = _callState.value.copy(
+                                phase = CallPhase.SPEAKING,
+                                assistantTranscript = delta
+                            )
+                            if (!_callState.value.isMuted) speech.onText(delta)
                         }
                     }
                 )
@@ -814,7 +835,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
                             phase = CallPhase.SPEAKING,
                             assistantTranscript = reply.text
                         )
-                        speakText(reply.text, msgId, onFinished = ::scheduleOfflineCallListening)
+                        speech.finish(reply.text, msgId, onFinished = ::scheduleOfflineCallListening)
                     },
                     onFailure = { error ->
                         if (!_callState.value.isActive) return@fold
@@ -912,6 +933,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
                 }
 
                 val existingHistory = repository.getMessagesOnce(sessionId)
+                val speech = if (_autoSpeak.value) answerSpeech() else null
                 repository.addMessage(
                     sessionId = sessionId,
                     role = "user",
@@ -937,7 +959,10 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
                     useVolunteerServer = prefs.useVolunteerServer,
                     askForResearch = { query -> askForResearch(query, inCall = false) },
                     onStatus = { status -> _engineStatusLabel.value = status },
-                    onStreamDelta = { delta -> _streamingText.value = delta }
+                    onStreamDelta = { delta ->
+                        _streamingText.value = delta
+                        speech?.onText(delta)
+                    }
                 )
 
                 result.fold(
@@ -956,7 +981,7 @@ class StimmKiViewModel(application: Application) : AndroidViewModel(application)
                             showTransientBanner("Recherche fertig · Wieder offline")
                         }
                         if (_autoSpeak.value) {
-                            speakText(reply.text, messageId = msgId)
+                            speech?.finish(reply.text, msgId) ?: speakText(reply.text, messageId = msgId)
                         }
                     },
                     onFailure = { error ->

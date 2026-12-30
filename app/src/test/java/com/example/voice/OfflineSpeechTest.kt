@@ -110,6 +110,16 @@ class OfflineSpeechTest {
     assertEquals("Version 1.13.8 kostet 3,50 Euro", SpeechText.clean("Version 1.13.8 kostet 3,50 Euro"))
   }
 
+  @Test
+  fun `finished sentences are split off while the answer is still written`() {
+    val text = "Servus! Am 24. Dezember um 14:30 Uhr, z. B. in Rosenheim, schneit es. Das wird sch"
+    val (sentences, length) = SpeechText.finishedSentences(text)
+    assertEquals(listOf("Servus!", "Am 24. Dezember um 14:30 Uhr, z. B. in Rosenheim, schneit es."), sentences)
+    assertEquals("Das wird sch", text.substring(length))
+    assertEquals(listOf("Das ist Nr. 5"), SpeechText.finishedSentences("Das ist Nr. 5\n").first)
+    assertEquals(emptyList<String>(), SpeechText.finishedSentences("Noch nicht fertig.").first)
+  }
+
   private fun archive(names: List<String>): File {
     val file = File(tmp.root, "voice.tar.bz2")
     TarArchiveOutputStream(BZip2CompressorOutputStream(file.outputStream())).use { tar ->

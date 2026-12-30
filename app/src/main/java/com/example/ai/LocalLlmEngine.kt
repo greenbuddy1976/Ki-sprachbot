@@ -23,7 +23,12 @@ class LocalLlmEngine(private val context: Context) {
     private var llmInference: LlmInference? = null
     private var liteRtLm: LiteRtLmChat? = null
     private var loadedModelPath: String? = null
-    private val gpuPrefs = context.applicationContext.getSharedPreferences("llm_gpu", Context.MODE_PRIVATE)
+
+    /** The CPU is several times slower; shown to the user to explain slow answers. */
+    @Volatile
+    var usesGpu = false
+        private set
+    private val gpuPrefs = context.applicationContext.getSharedPreferences("llm_gpu_tries", Context.MODE_PRIVATE)
 
     private val _loadedModelId = MutableStateFlow<Long?>(null)
     val loadedModelId: StateFlow<Long?> = _loadedModelId.asStateFlow()
@@ -42,17 +47,45 @@ class LocalLlmEngine(private val context: Context) {
         history = emptyList(),
         userPrompt = ResearchDecision.question(history, userPrompt),
         precise = true,
-        onStreamDelta = {}
+        onText = { true }
     ).getOrNull()?.let(ResearchDecision::parse)
 
+    /**
+     * With [mayAskToSearch] the answer can also be one line that [ResearchDecision.parseAnswer]
+     * understands; that line is not passed to [onStreamDelta].
+     */
     suspend fun generateLocalReply(
         model: LocalModelEntity,
         persona: ChatPersona,
         history: List<ChatMessageEntity>,
         userPrompt: String,
         precise: Boolean = false,
+        mayAskToSearch: Boolean = false,
         onStreamDelta: (String) -> Unit = {}
-    ): Result<String> = generate(model, persona.systemPrompt, history, userPrompt, precise, onStreamDelta)
+    ): Result<String> = generate(
+        model, ResearchDecision.chatPrompt(persona, mayAskToSearch), history, userPrompt, precise
+    ) { text ->
+        if (mayAskToSearch && ResearchDecision.mayBecomeSearch(text)) {
+            '\n' !in text.trimStart()
+        } else {
+            onStreamDelta(text)
+            true
+        }
+    }
+
+    /** Loads the model before the first question, so that nobody has to wait for it then. */
+    suspend fun warmUp(model: LocalModelEntity) {
+        if (loadedModelPath == model.filePath || !model.filePath.endsWith(".litertlm", ignoreCase = true)) return
+        // Loading can fail so badly that Android ends the app. Then the next start must not load again
+        // by itself, or the app could never be opened.
+        if (gpuPrefs.getBoolean(WARMING_UP, false)) return
+        gpuPrefs.edit().putBoolean(WARMING_UP, true).commit()
+        try {
+            generate(model, "Antworte nur mit: Ja", emptyList(), "Bereit?", precise = true) { false }
+        } finally {
+            gpuPrefs.edit().remove(WARMING_UP).commit()
+        }
+    }
 
     private suspend fun generate(
         model: LocalModelEntity,
@@ -60,7 +93,7 @@ class LocalLlmEngine(private val context: Context) {
         history: List<ChatMessageEntity>,
         userPrompt: String,
         precise: Boolean,
-        onStreamDelta: (String) -> Unit
+        onText: (String) -> Boolean
     ): Result<String> = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (!File(model.filePath).exists()) {
@@ -72,13 +105,14 @@ class LocalLlmEngine(private val context: Context) {
             try {
                 if (loadedModelPath != model.filePath) releaseInternal()
                 val response = if (model.filePath.endsWith(".litertlm", ignoreCase = true)) {
-                    replyWithLiteRtLm(model, systemPrompt, history, userPrompt, precise, onStreamDelta)
+                    replyWithLiteRtLm(model, systemPrompt, history, userPrompt, precise, onText)
                 } else {
                     replyWithMediaPipe(model, systemPrompt, history, userPrompt)
                 }
                 if (response.isBlank()) {
                     Result.failure(IllegalStateException("Lokales Modell hat keine Antwort erzeugt."))
                 } else {
+                    if (gpuPrefs.contains(WARMING_UP)) gpuPrefs.edit().remove(WARMING_UP).apply()
                     Result.success(response)
                 }
             } catch (e: CancellationException) {
@@ -103,34 +137,38 @@ class LocalLlmEngine(private val context: Context) {
         history: List<ChatMessageEntity>,
         userPrompt: String,
         precise: Boolean,
-        onStreamDelta: (String) -> Unit
+        onText: (String) -> Boolean
     ): String {
         suspend fun answer(chat: LiteRtLmChat) = chat.reply(
             systemPrompt = systemPrompt,
-            history = history.takeLast(HISTORY_MESSAGES).dropWhile { it.role != "user" },
+            history = history,
             userPrompt = userPrompt,
             precise = precise,
-            onText = onStreamDelta
+            onText = onText
         )
         liteRtLm?.let { return answer(it) }
 
-        // GPU drivers may crash the whole app. The mark is written before the first GPU answer and
-        // only changed after it, so after a crash the model runs on the slower but safe CPU.
+        // GPU drivers may crash the whole app. The count goes up before the first GPU answer and is
+        // cleared after it, so after two crashes the model runs on the slower but safe CPU. One
+        // unfinished try is forgiven, because the app may simply have been closed while loading.
         val key = File(model.filePath).name
-        if (gpuPrefs.getString(key, null) in setOf(null, GPU_OK)) {
-            gpuPrefs.edit().putString(key, GPU_TRYING).commit()
+        val tries = gpuPrefs.getInt(key, 0)
+        if (tries < MAX_GPU_TRIES) {
+            gpuPrefs.edit().putInt(key, tries + 1).commit()
             try {
                 val text = answer(load(model, Backend.GPU()))
-                gpuPrefs.edit().putString(key, GPU_OK).commit()
+                gpuPrefs.edit().remove(key).commit()
+                usesGpu = true
                 return text
             } catch (e: CancellationException) {
-                gpuPrefs.edit().remove(key).commit()
+                gpuPrefs.edit().putInt(key, tries).commit()
                 throw e
             } catch (e: Throwable) {
                 Log.w(TAG, "GPU does not work for ${model.displayName}, using the CPU", e)
                 releaseInternal()
             }
         }
+        usesGpu = false
         return answer(load(model, Backend.CPU()))
     }
 
@@ -206,7 +244,7 @@ class LocalLlmEngine(private val context: Context) {
     companion object {
         private const val TAG = "LocalLlmEngine"
         private const val HISTORY_MESSAGES = 6
-        private const val GPU_TRYING = "trying"
-        private const val GPU_OK = "ok"
+        private const val WARMING_UP = "warming_up"
+        private const val MAX_GPU_TRIES = 2
     }
 }

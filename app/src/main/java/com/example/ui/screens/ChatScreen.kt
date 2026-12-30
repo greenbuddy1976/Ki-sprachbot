@@ -409,7 +409,11 @@ fun ChatScreen(
                         if (state.isGenerating) {
                             item(key = "streaming_bubble") {
                                 StreamingBubble(
-                                    status = state.engineStatusLabel ?: stringResource(R.string.status_thinking),
+                                    status = if (state.isEngineLoading) {
+                                        stringResource(R.string.status_loading_model)
+                                    } else {
+                                        state.engineStatusLabel ?: stringResource(R.string.status_thinking)
+                                    },
                                     text = state.streamingText
                                 )
                             }

@@ -35,4 +35,20 @@ object SpeechText {
         }
         return result.trim()
     }
+
+    private val sentenceEnd = Regex("(?<=[.!?…:])[\"“”»)]*\\s+|\\n+")
+    private val noSentenceEnd = Regex("(\\d|\\b\\p{L}|\\b(usw|bzw|ca|Dr|Prof|Nr|St|Hr|Fr|Mio|Mrd))\\.$")
+
+    /** Splits off the finished sentences of [text], which is still being written; returns their length too. */
+    fun finishedSentences(text: String): Pair<List<String>, Int> {
+        val sentences = mutableListOf<String>()
+        var start = 0
+        for (end in sentenceEnd.findAll(text)) {
+            val sentence = text.substring(start, end.range.first)
+            if ('\n' !in end.value && noSentenceEnd.containsMatchIn(sentence)) continue
+            if (sentence.isNotBlank()) sentences += sentence
+            start = end.range.last + 1
+        }
+        return sentences to start
+    }
 }

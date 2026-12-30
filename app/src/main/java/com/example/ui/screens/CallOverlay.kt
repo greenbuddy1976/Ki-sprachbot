@@ -77,6 +77,7 @@ fun CallOverlay(
     onToggleMute: () -> Unit,
     onToggleSubtitles: () -> Unit,
     onSwitchMode: (useLive: Boolean) -> Unit,
+    isModelLoading: Boolean,
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onHangUp)
@@ -88,7 +89,9 @@ fun CallOverlay(
         } else {
             stringResource(R.string.call_status_listening)
         }
-        CallPhase.THINKING -> stringResource(R.string.call_status_thinking)
+        CallPhase.THINKING -> stringResource(
+            if (isModelLoading) R.string.status_loading_model else R.string.call_status_thinking
+        )
         CallPhase.SPEAKING -> stringResource(R.string.call_status_speaking)
         CallPhase.ERROR -> callState.errorMessage ?: "Verbindungsfehler"
         CallPhase.IDLE -> ""

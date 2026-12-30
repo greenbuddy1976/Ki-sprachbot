@@ -9,6 +9,7 @@ import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
@@ -30,11 +31,16 @@ class PiperTtsPlayer {
     @Volatile
     private var activeTrack: AudioTrack? = null
 
-    /** Returns after the last word was played. */
+    /** Loads the voice in the background, so that the first sentence starts at once. */
+    fun preload(voice: PiperVoice, prepareVoice: () -> File) {
+        executor.execute { runCatching { loadEngine(voice, prepareVoice()) } }
+    }
+
+    /** Speaks the [sentences] as they arrive and returns after the last word was played. */
     suspend fun speak(
         voice: PiperVoice,
         prepareVoice: () -> File,
-        text: String,
+        sentences: ReceiveChannel<String>,
         rate: Float,
         pitch: Float,
         onPlaybackStart: () -> Unit
@@ -49,7 +55,7 @@ class PiperTtsPlayer {
             track.play()
             var written = 0L
             // Called once per sentence, so long answers start playing quickly. 0 stops synthesis.
-            tts.generateWithCallback(text = text, sid = voice.speakerId, speed = rate) { samples ->
+            for (text in sentences) tts.generateWithCallback(text = text, sid = voice.speakerId, speed = rate) { samples ->
                 if (written == 0L) onPlaybackStart()
                 var offset = 0
                 while (offset < samples.size && job.isActive) {

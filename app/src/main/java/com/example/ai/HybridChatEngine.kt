@@ -4,6 +4,7 @@ import com.example.core.ChatPersona
 import com.example.core.NetworkMode
 import com.example.data.local.ChatMessageEntity
 import com.example.data.local.LocalModelEntity
+import java.util.Locale
 
 data class HybridReply(
     val text: String,
@@ -58,8 +59,30 @@ class HybridChatEngine(
         }
 
         onStatus("Denkt nach…")
+        val started = System.nanoTime()
+        var firstWords: Long? = null
+        val onText = { text: String ->
+            if (firstWords == null) firstWords = System.nanoTime()
+            onStreamDelta(text)
+        }
+        // Tells the user, and whoever helps them, why an answer was fast or slow.
+        fun modelDetail(): String {
+            val seconds = ((firstWords ?: System.nanoTime()) - started) / 1e9
+            val chip = if (localEngine.usesGpu) "Grafikchip" else "Hauptprozessor"
+            return "${activeModel.displayName} · $chip · ${"%.1f".format(Locale.GERMAN, seconds)} s"
+        }
+
         val maySearch = isOnline && networkMode != NetworkMode.OFFLINE_ONLY && (autoResearch || forceOnlineResearch)
-        var query = if (maySearch) localEngine.researchQuery(activeModel, history, prompt) else null
+        val checkFirst = maySearch && (forceOnlineResearch || ResearchDecision.isFactQuestion(prompt))
+        var query = if (checkFirst) localEngine.researchQuery(activeModel, history, prompt) else null
+        if (maySearch && !checkFirst) {
+            // One pass is enough for chatting: the model answers at once or asks to search.
+            val reply = localEngine.generateLocalReply(
+                activeModel, persona, history, prompt, mayAskToSearch = true, onStreamDelta = onText
+            ).getOrElse { return Result.failure(it) }
+            query = ResearchDecision.parseAnswer(reply, prompt)
+                ?: return Result.success(HybridReply(reply, "local", modelDetail()))
+        }
         if (forceOnlineResearch && maySearch) {
             query = query ?: prompt // The user already agreed with the "Online suchen" button.
         } else if (query != null && !askForResearch(query)) {
@@ -80,10 +103,10 @@ class HybridChatEngine(
 
         onStatus("Antwortet…")
         return localEngine.generateLocalReply(
-            activeModel, persona, history, question, precise = snippets.isNotEmpty(), onStreamDelta
+            activeModel, persona, history, question, precise = snippets.isNotEmpty(), onStreamDelta = onText
         ).map { text ->
             if (snippets.isEmpty()) {
-                HybridReply(text, "local", activeModel.displayName)
+                HybridReply(text, "local", if (query == null) modelDetail() else activeModel.displayName)
             } else {
                 HybridReply(text, "web", snippets.map { hostOf(it.url) }.distinct().joinToString(", "))
             }
