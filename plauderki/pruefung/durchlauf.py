@@ -34,8 +34,9 @@ def warte(muster, ab, sek, was):
     pruefe(False, f"{was}: '{muster}' kam nicht in {sek} s"); bild("fehlt")
     print("\n".join(log()[-25:])); return None, ab
 
-def tippe(text, versuche=8):
-    for _ in range(versuche):
+def tippe(text, versuche=8, wische=False):
+    for nr in range(versuche):
+        if wische and nr: adb("shell", "input", "swipe", "900", "1300", "900", "500", "400"); time.sleep(1)
         adb("shell", "uiautomator", "dump", "/sdcard/u.xml")
         x = adb("shell", "cat", "/sdcard/u.xml")
         for k in re.findall(r"<node [^>]*>", x):
@@ -70,6 +71,7 @@ class Lauscher:
         s = asr.create_stream(); s.accept_waveform(16000, x); asr.decode_stream(s)
         return s.result.text, float(np.abs(x).max() if len(x) else 0)
 
+print(sh("pactl", "info"), sh("pactl", "list", "short", "source-outputs"), sh("pactl", "list", "short", "sink-inputs"))
 # ---- first start ----
 adb("logcat", "-G", "8M"); adb("shell", "wm", "size", "1848x2960"); adb("shell", "wm", "density", "340")
 adb("shell", "settings", "put", "global", "window_animation_scale", "0")
@@ -107,7 +109,8 @@ def runde(satz, ab, zeige=None):
         text, laut = l.text()
     pruefe(z and "ANTWORT" in z, "Antwort vollständig"); pruefe(laut > 0.02 and len(text) > 5, f"Lautsprecher (Pegel {laut:.2f}): {text}")
     return text, ab
-_, p = runde("Hallo, ich heiße Max und mein Hund heißt Bello. Wie geht es dir heute?", p, "runde1"); bild("runde1-fertig")
+t, p = runde("Hallo, ich heiße Max und mein Hund heißt Bello. Wie geht es dir heute?", p, "runde1"); bild("runde1-fertig")
+if not t: adb("shell", "true"); open(f"{AUS}/logcat.txt", "w").write(adb("logcat", "-d", t=120)[-3000000:]); sag("Abbruch: ohne Gespräch lohnt der Rest nicht"); sys.exit(1)
 t, p = runde("Weißt du noch, wie mein Hund heißt?", p, "runde2"); pruefe("bello" in t.lower(), f"Gedächtnis: {t}")
 t, p = runde("Du bist jetzt eine freche Piratin auf hoher See.", p, "rolle"); bild("rolle-fertig")
 
@@ -135,8 +138,9 @@ tippe("Stimmen");
 with Lauscher() as l: tippe("Klara, weiblich"); time.sleep(8); t, laut = l.text()
 pruefe("schön" in t.lower(), f"Hörprobe: {t}")
 adb("shell", "svc", "wifi", "enable"); adb("shell", "svc", "data", "enable"); time.sleep(8)
-tippe("Modelle"); time.sleep(1); adb("shell", "input", "swipe", "900", "2300", "900", "300"); adb("shell", "input", "swipe", "900", "2300", "900", "300"); time.sleep(2)
-tippe("Unzensierte"); time.sleep(6); adb("shell", "input", "swipe", "900", "2300", "900", "900"); time.sleep(1); bild("suche"); tippe("Ansehen"); time.sleep(5); bild("dateien")
+tippe("Modelle"); time.sleep(1); tippe("Unzensierte", wische=True); time.sleep(6); bild("suche")
+tippe("Ansehen", wische=True); time.sleep(5); bild("dateien"); pruefe(tippe("Laden (*", wische=True), "Freie Modellsuche bietet eine Datei an"); time.sleep(5); bild("zweites-modell")
+tippe("Anhalten", wische=True)
 tippe("Chat")
 for name, g, d in (("tablet-quer", "2960x1848", "340"), ("fold-zu", "904x2316", "420"), ("fold-auf", "1812x2176", "420")):
     adb("shell", "wm", "size", g); adb("shell", "wm", "density", d); time.sleep(4); bild(name)

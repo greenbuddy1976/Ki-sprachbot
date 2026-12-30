@@ -5,6 +5,7 @@ import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.SystemClock
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
@@ -17,6 +18,7 @@ import de.plauderki.Protokoll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -80,21 +82,33 @@ class Ohr(private val context: Context) {
             var groesster = 0
             val stueck = ShortArray(FENSTER)
             val fenster = FloatArray(FENSTER)
+            val beginn = SystemClock.elapsedRealtime()
+            var voll = 0
             while (true) {
                 currentCoroutineContext().ensureActive()
-                val gelesen = mikro.read(stueck, 0, FENSTER)
+                // Never wait inside read(): a stalled microphone would hold up the app for minutes.
+                val gelesen = mikro.read(stueck, voll, FENSTER - voll, AudioRecord.READ_NON_BLOCKING)
                 if (gelesen < 0) throw OhrFehler("Das Mikrofon wurde unterbrochen.")
-                if (n + gelesen > ton.size) ton = ton.copyOf(ton.size * 2)
+                voll += gelesen
+                val hinterher = SystemClock.elapsedRealtime() - beginn - n / (RATE / 1000)
+                if (hinterher > 4_000) throw OhrFehler("Das Mikrofon reagiert nicht. Bitte andere Apps schließen, die es benutzen.")
+                if (voll < FENSTER) {
+                    if (genug) break
+                    delay(8)
+                    continue
+                }
+                voll = 0
+                if (n + FENSTER > ton.size) ton = ton.copyOf(ton.size * 2)
                 var laut = 0
-                for (i in 0 until gelesen) {
+                for (i in 0 until FENSTER) {
                     laut = maxOf(laut, abs(stueck[i].toInt()))
                     fenster[i] = stueck[i] / 32768f
                     ton[n + i] = fenster[i]
                 }
-                n += gelesen
+                n += FENSTER
                 groesster = maxOf(groesster, laut)
                 pegel(laut / 32768f)
-                if (gelesen == FENSTER) ende.nimm(v.compute(fenster) > 0.5f)
+                ende.nimm(v.compute(fenster) > 0.5f)
                 if (genug || ende.fertig) break
             }
             Protokoll.schreib("Aufnahme ${n / 16} ms, lautester Wert $groesster, gesprochen=${ende.gesprochen}")

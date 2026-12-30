@@ -52,7 +52,7 @@ fun ModellKarte(m: Modell, laden: LadeStand?, lade: (Modell) -> Unit) {
     Karte {
         T(m.name, groesse = 24.sp, fett = true, farbe = Gruen)
         if (m.text.isNotEmpty()) T(m.text)
-        if (zuGross(context, m.groesse)) T("Zu groß für den Speicher dieses Geräts.", farbe = Rot)
+        if (zuGross(context, m.groesse)) T("Wahrscheinlich zu groß für dieses Gerät.", farbe = Rot)
         Knopf("Laden (${gb(m.groesse)})", Modifier.fillMaxWidth(), an = laden?.laeuft != true) { lade(m) }
     }
 }
