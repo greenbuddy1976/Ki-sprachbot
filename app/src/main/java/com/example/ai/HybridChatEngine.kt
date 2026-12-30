@@ -69,7 +69,7 @@ class HybridChatEngine(
         fun modelDetail(): String {
             val seconds = ((firstWords ?: System.nanoTime()) - started) / 1e9
             val chip = if (localEngine.usesGpu) "Grafikchip" else "Hauptprozessor"
-            return "${activeModel.displayName} · $chip · ${"%.1f".format(Locale.GERMAN, seconds)} s"
+            return "${"%.1f".format(Locale.GERMAN, seconds)} s · $chip · ${activeModel.displayName}"
         }
 
         val maySearch = isOnline && networkMode != NetworkMode.OFFLINE_ONLY && (autoResearch || forceOnlineResearch)

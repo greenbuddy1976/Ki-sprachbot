@@ -161,7 +161,7 @@ fun SourceBadge(
 ) {
     val (label, tint, bg) = when (source) {
         "local" -> Triple(
-            sourceDetail?.let { "Lokal · ${it.take(18)}" } ?: "Lokal auf dem Gerät",
+            sourceDetail?.let { "Lokal · ${it.take(60)}" } ?: "Lokal auf dem Gerät",
             MaterialTheme.colorScheme.primary,
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
         )
@@ -203,9 +203,9 @@ fun SourceBadge(
         Spacer(Modifier.width(5.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.bodyLarge,
             color = tint,
-            maxLines = 1
+            maxLines = 3
         )
     }
 }

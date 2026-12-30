@@ -852,7 +852,8 @@ private fun MessageBubble(
                     ) {
                         SourceBadge(
                             source = message.source,
-                            sourceDetail = message.sourceDetail
+                            sourceDetail = message.sourceDetail,
+                            modifier = Modifier.weight(1f, fill = false) // keeps room for the buttons
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(
